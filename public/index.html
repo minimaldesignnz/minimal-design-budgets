@@ -148,6 +148,7 @@ tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
 #imp.on{display:block}
 #imp textarea{width:100%;min-height:160px;border:1.5px solid var(--line);border-radius:6px;padding:10px;font-size:14px;background:var(--bg)}
 #imp .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center}
+.setup{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}.setup summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;color:var(--mute)}.setup .set:first-of-type{margin-top:8px}
 .set{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:28px;font-size:14px;color:var(--mute)}
 .set input{width:80px;min-height:44px;border:1.5px solid var(--line);border-radius:6px;padding:0 10px;background:var(--bg);font-size:16px}
 </style>
@@ -157,8 +158,10 @@ tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
   <textarea id="csv" placeholder="Project,Client,Budget,Tasks,Invoiced,Uninvoiced,Contractors"></textarea>
   <div class="row"><input type="file" id="file" accept=".csv,text/csv"><button class="btn pri" id="bDoImp">Import</button><button class="btn" id="bClose">Close</button></div>
 </section>
+<details id="setup" class="setup"><summary>Settings</summary>
 <div class="set" id="rates"></div>
 <div class="set"><label for="risk">Flag “nearing budget” when work reaches</label><input id="risk" type="number" min="1" max="100" inputmode="numeric"><span>% of budget</span></div>
+</details>
 </div>
 
 <style>
@@ -222,6 +225,7 @@ const SC={over:'var(--over)',risk:'var(--risk)',ok:'var(--ok)',none:'var(--grey)
 const code=n=>{const m=n.match(/^(P\d+)_?(.*)$/);return m?[m[1],m[2].replace(/_/g,' · ')]:['',n]};
 const when=iso=>iso?new Date(iso).toLocaleString('en-NZ',{dateStyle:'medium',timeStyle:'short'}):'never';
 
+function missingRates(){const r=settings.staffRates||{},ids=new Set();for(const p of projects)for(const[u,m]of Object.entries(p.minsByUser||{}))if(m>0&&r[u]==null)ids.add(u);return[...ids].map(staffName)}
 function renderXero(){
   const x=$('#xbar');
   const src=`Last updated <b>${esc(when(settings.lastSync))}</b> from ${esc(settings.source||'—')}.`;
@@ -229,6 +233,7 @@ function renderXero(){
   if(!xero.configured)h=`<span><span class="dot" style="background:var(--risk)"></span>Xero app keys not set up yet.</span><span>${src}</span>`;
   else if(!xero.connected)h=`<span><span class="dot" style="background:var(--over)"></span>Xero not connected.</span><a href="/api/xero/connect">Connect Xero</a><span>${src}</span>`;
   else h=`<span><span class="dot" style="background:var(--ok)"></span>Connected to <b>${esc(xero.tenantName)}</b> · syncs every 4 hours.</span><span>${src}</span><button id="bDisc" type="button">Disconnect</button>`;
+  const mr=missingRates();if(mr.length)h+=`<span style="color:var(--risk)">No staff cost rate for ${esc(mr.join(', '))} — <button type="button" id="bOpenSetup">add it in Settings</button></span>`;
   if(settings.lastError)h+=`<span style="color:var(--over)">Last sync failed: ${esc(settings.lastError)}</span>`;
   x.innerHTML=h;
   $('#bSync').disabled=!xero.connected;
@@ -362,7 +367,7 @@ $('#lf').onsubmit=async e=>{e.preventDefault();$('#lerr').textContent='';const b
   try{await api('/login',{method:'POST',body:JSON.stringify({password:$('#pw').value})});$('#pw').value='';await load()}catch(err){$('#lerr').textContent=err.message}if(b)b.disabled=false};
 $('#bOut').onclick=async()=>{await api('/logout',{method:'POST'}).catch(()=>{});projects=[];edits={};hist={};render();showLogin()};
 $('#bSync').onclick=async()=>{const b=$('#bSync');b.disabled=true;msg('Syncing with Xero…');try{const r=await api('/sync',{method:'POST'});apply(r);msg(`Updated ${r.count} projects from Xero.`)}catch(e){msg('Sync failed: '+e.message,true);load()}b.disabled=!xero.connected};
-$('#xbar').onclick=async e=>{if(e.target.id!=='bDisc')return;if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Click again to disconnect';return}
+$('#xbar').onclick=async e=>{if(e.target.id==='bOpenSetup'){const d=$('#setup');d.open=true;d.scrollIntoView({behavior:'smooth'});return}if(e.target.id!=='bDisc')return;if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Click again to disconnect';return}
   try{await api('/xero/disconnect',{method:'POST'});msg('Xero disconnected.');load()}catch(err){msg(err.message,true)}};
 $('#bImp').onclick=()=>{$('#imp').classList.add('on');$('#csv').focus()};
 $('#bClose').onclick=()=>$('#imp').classList.remove('on');
