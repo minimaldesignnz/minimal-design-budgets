@@ -196,7 +196,7 @@ async function api(path,opts={}){
 }
 function apply(d){if(d.projects)projects=d.projects;if(d.edits)edits=d.edits;if(d.history)hist=d.history;if(d.settings)settings={risk:80,...d.settings};if(d.xero)xero=d.xero;render()}
 
-function isExtra(n){return /\bextras?\b/i.test(String(n||''))}
+function isExtra(n){return /extra/i.test(String(n||''))}
 function calc(p){
   const e=edits[p.id]||{};const b=e.budget!=null&&e.budget!==''?+e.budget:p.budget;
   const ext=Math.max(0,p.extras||0),scope=p.tasks-ext;

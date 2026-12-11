@@ -2,7 +2,7 @@ import type { Config, Context } from "@netlify/functions";
 import { randomBytes } from "node:crypto";
 import { checkPassword, isAuthed, startSession, endSession, passwordConfigured } from "../lib/auth.mts";
 import { getJSON, setJSON, saveProjects, slug, type Project, type Edit, type Settings, type History } from "../lib/store.mts";
-import { authUrl, exchangeCode, xeroStatus, disconnect, runSync, clientInvoices } from "../lib/xero.mts";
+import { authUrl, exchangeCode, xeroStatus, disconnect, runSync, clientInvoices, debugProject } from "../lib/xero.mts";
 import { SEED_PROJECTS, SEED_HISTORY } from "../lib/seed.mts";
 
 const json = (data: unknown, status = 200) =>
@@ -50,6 +50,10 @@ export default async (req: Request, context: Context) => {
     }
 
     if (path === "/data" && m === "GET") return json(await allData());
+
+    if (path === "/debug" && m === "GET") {
+      return json(await debugProject(url.searchParams.get("project") || ""));
+    }
 
     if (path.startsWith("/invoices/") && m === "GET") {
       const id = decodeURIComponent(path.slice(10));

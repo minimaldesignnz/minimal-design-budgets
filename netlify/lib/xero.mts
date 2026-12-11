@@ -145,7 +145,7 @@ export async function runSync() {
       } catch (e) { console.error("Tasks failed for", p.name, e); }
     }
     await setJSON("xero/tasks", fresh);
-    const isExtra = (n: string) => /\bextras?\b/i.test(n || "");
+    const isExtra = (n: string) => /extra/i.test(n || "");
 
     const used = new Set<string>();
     const list = items.map(p => {
@@ -223,4 +223,15 @@ export async function clientInvoices(client: string) {
     number: i.InvoiceNumber, date: d(i.DateString), due: d(i.DueDateString), ref: i.Reference || "",
     net: Number(i.SubTotal) || 0, total: Number(i.Total) || 0, paid: Number(i.AmountPaid) || 0, owing: Number(i.AmountDue) || 0, status: i.Status,
   }));
+}
+
+/** Raw Xero data for one project (by part of its name), to check field names and values. */
+export async function debugProject(q: string) {
+  const r = await api(`https://api.xero.com/projects.xro/2.0/Projects?states=INPROGRESS&pageSize=100`);
+  const p = (r.items || []).find((x: any) => String(x.name).toLowerCase().includes(q.toLowerCase()));
+  if (!p) return { error: "No in-progress project matches " + q, names: (r.items || []).map((x: any) => x.name) };
+  const tasks = await api(`https://api.xero.com/projects.xro/2.0/Projects/${p.projectId}/Tasks?pageSize=100`);
+  let time: any = null;
+  try { time = await api(`https://api.xero.com/projects.xro/2.0/Projects/${p.projectId}/Time?pageSize=3`); } catch (e: any) { time = { error: String(e.message || e) }; }
+  return { project: p, tasks: tasks.items || [], timeSample: time?.items ?? time };
 }
