@@ -95,6 +95,7 @@ h2{font-size:20px;margin:0 0 4px;font-weight:700}
 .ready li small{display:block;color:var(--mute);font-size:12px;white-space:nowrap}
 .ready li div{min-width:0;overflow:hidden}.ready li div>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dep{font-size:13px;color:var(--mute);margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.trk .exq{position:absolute;top:0;bottom:0;border:1.5px dashed var(--ink);border-left:0;border-radius:0 2px 2px 0}
 .trk .ex{position:absolute;top:4px;bottom:4px;background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 5px);border:1px solid var(--ink);border-radius:1px}
 .xt{width:100%;font-size:13px;margin:6px 0 4px}.xt td{padding:5px 4px}.xt .w td:first-child::after{content:" written off";font-size:11px;font-weight:600;border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px;color:var(--mute)}
 .xt .x td:first-child::after{content:" extra";font-size:11px;font-weight:600;border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px}
@@ -104,7 +105,7 @@ h2{font-size:20px;margin:0 0 4px;font-weight:700}
   <section>
     <h2>Budget burn</h2>
     <p class="note">In project-number order, all bars to the same scale. Budget is the quoted fee; extras are drawn after it. Click a project for details.</p>
-    <div class="legend"><span><i style="border:1.5px solid var(--ink)"></i>Budget</span><span><i style="background:var(--ok)"></i>Work done</span><span><i style="background:var(--risk)"></i>Nearing budget</span><span><i style="background:var(--over)"></i>Over budget</span><span><i style="background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 5px);border:1px solid var(--ink)"></i>Extras (out of scope)</span><span><i style="background:var(--ink);width:3px"></i>Invoiced</span></div>
+    <div class="legend"><span><i style="border:1.5px solid var(--ink)"></i>Budget</span><span><i style="background:var(--ok)"></i>Work done</span><span><i style="background:var(--risk)"></i>Nearing budget</span><span><i style="background:var(--over)"></i>Over budget</span><span><i style="background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 5px);border:1px solid var(--ink)"></i>Extras done</span><span><i style="border:1.5px dashed var(--ink)"></i>Extras quoted</span><span><i style="background:var(--ink);width:3px"></i>Invoiced</span></div>
     <div class="burn" id="burn"></div>
   </section>
   <aside>
@@ -156,6 +157,7 @@ tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
   <textarea id="csv" placeholder="Project,Client,Budget,Tasks,Invoiced,Uninvoiced,Contractors"></textarea>
   <div class="row"><input type="file" id="file" accept=".csv,text/csv"><button class="btn pri" id="bDoImp">Import</button><button class="btn" id="bClose">Close</button></div>
 </section>
+<div class="set" id="rates"></div>
 <div class="set"><label for="risk">Flag “nearing budget” when work reaches</label><input id="risk" type="number" min="1" max="100" inputmode="numeric"><span>% of budget</span></div>
 </div>
 
@@ -183,7 +185,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('en-NZ');
 const pct=n=>n==null?'—':Math.round(n*100)+'%';
 const num=s=>{const v=parseFloat(String(s??'').replace(/\\/g,'').replace(/[$,\s]/g,'').replace(/[−–]/g,'-'));return isFinite(v)?v:0};
-let projects=[],edits={},hist={},settings={risk:80},xero={};
+let projects=[],edits={},hist={},settings={risk:80},xero={},staff=[];
 const st={q:'',fs:'all',arch:false,sort:'name',dir:1,sel:null};
 const msg=(t,err)=>{const m=$('#msg');m.textContent=t;m.className=err?'err':''};
 
@@ -194,7 +196,7 @@ async function api(path,opts={}){
   if(!r.ok)throw new Error(j.error||('Request failed ('+r.status+')'));
   return j;
 }
-function apply(d){if(d.projects)projects=d.projects;if(d.edits)edits=d.edits;if(d.history)hist=d.history;if(d.settings)settings={risk:80,...d.settings};if(d.xero)xero=d.xero;render()}
+function apply(d){if(d.projects)projects=d.projects;if(d.edits)edits=d.edits;if(d.history)hist=d.history;if(d.settings)settings={risk:80,...d.settings};if(d.xero)xero=d.xero;if(d.staff)staff=d.staff;render()}
 
 function isExtra(n){return /extra/i.test(String(n||''))}
 function calc(p){
@@ -233,7 +235,10 @@ function renderXero(){
   $('#sync').textContent=xero.connected?'Live from Xero Projects':'Waiting for Xero connection';
 }
 
-function render(){
+function renderRates(){const el=$('#rates');if(!el||el.contains(document.activeElement))return;const ids=new Set(staff.map(s=>s.id));for(const p of projects)for(const u of Object.keys(p.minsByUser||{}))ids.add(u);
+  if(!ids.size){el.innerHTML='';return}const r=settings.staffRates||{};
+  el.innerHTML=`<div style="width:100%"><b style="color:var(--ink)">Staff cost rates</b> <span>per hour, excl GST — copy them from Xero Projects → Settings → Staff cost rates</span></div>`+[...ids].map(id=>`<label style="display:flex;gap:8px;align-items:center">${esc(staffName(id))} <input type="number" min="0" step="0.01" data-rate="${esc(id)}" value="${r[id]??''}" placeholder="$"></label>`).join('')}
+function render(){renderRates();
   renderXero();
   const all=projects.filter(p=>!isInternal(p)).map(calc);
   const live=all.filter(p=>!p.archived);
@@ -242,9 +247,9 @@ function render(){
   const K=[[money(sum('b')),'Total budget'],[money(sum('scope')),'Work in scope'],[money(sum('ext')),'Extras (out of scope)'],[money(sum('invoiced')),'Invoiced'],[money(sum('ready')),'Ready to invoice'],[nOver+' / '+nRisk,'Over budget / nearing',nOver>0]];
   $('#kpis').innerHTML=K.map(k=>`<div class="kpi${k[2]?' warn':''}"><b>${esc(k[0])}</b><span>${esc(k[1])}</span></div>`).join('');
   const rows=live.filter(p=>p.b||p.tasks||p.invoiced).sort((a,b)=>pnum(a.name)-pnum(b.name)||a.name.localeCompare(b.name));
-  const max=Math.max(1,...rows.map(p=>Math.max(p.b,p.tasks,p.invoiced)));
+  const max=Math.max(1,...rows.map(p=>Math.max(p.b+(p.extrasQuoted||0),p.tasks,p.invoiced)));
   const w=v=>Math.min(100,v/max*100).toFixed(2)+'%';
-  $('#burn').innerHTML=rows.length?rows.map(p=>{const[c,n]=code(p.name);return`<button class="br" data-id="${esc(p.id)}" title="${esc(p.name)}"><span class="nm"><small>${esc(c)}</small>${esc(n)}</span><span class="trk"><span class="bud${p.b?'':' none'}" style="width:${p.b?w(p.b):'100%'}"></span><span class="wk" style="width:${w(Math.max(0,p.scope))};background:${SC[p.s]}"></span>${p.ext>0?`<span class="ex" style="left:${w(Math.max(0,p.scope))};width:${w(p.ext)}" title="Extras ${money(p.ext)}"></span>`:''}<span class="iv" style="left:${w(p.invoiced)}"></span></span><span class="pc num" style="color:${p.s==='ok'||p.s==='none'?'inherit':SC[p.s]}">${pct(p.spent)}</span></button>`}).join(''):'<p class="note">No projects yet.</p>';
+  $('#burn').innerHTML=rows.length?rows.map(p=>{const[c,n]=code(p.name);return`<button class="br" data-id="${esc(p.id)}" title="${esc(p.name)}"><span class="nm"><small>${esc(c)}</small>${esc(n)}</span><span class="trk"><span class="bud${p.b?'':' none'}" style="width:${p.b?w(p.b):'100%'}"></span>${p.b&&p.extrasQuoted>0?`<span class="exq" style="left:${w(p.b)};width:${w(p.extrasQuoted)}" title="Extras quoted ${money(p.extrasQuoted)}"></span>`:''}<span class="wk" style="width:${w(Math.max(0,p.scope))};background:${SC[p.s]}"></span>${p.ext>0?`<span class="ex" style="left:${w(Math.max(0,p.scope))};width:${w(p.ext)}" title="Extras ${money(p.ext)}"></span>`:''}<span class="iv" style="left:${w(p.invoiced)}"></span></span><span class="pc num" style="color:${p.s==='ok'||p.s==='none'?'inherit':SC[p.s]}">${pct(p.spent)}</span></button>`}).join(''):'<p class="note">No projects yet.</p>';
   const rd=live.filter(p=>p.ready>0).sort((a,b)=>b.ready-a.ready);
   $('#ready').innerHTML=rd.length?rd.map(p=>`<li><div><span>${esc(p.name)}</span>${p.dep>0?`<small>${money(p.uninv)} work less ${money(p.dep)} deposit</small>`:''}</div><b class="num">${money(p.ready)}</b></li>`).join(''):'<li><span>Nothing ready to invoice</span></li>';
   $('#readyTot').textContent=money(rd.reduce((a,p)=>a+p.ready,0));
@@ -257,7 +262,7 @@ function render(){
   const order={over:3,risk:2,ok:1,none:0};
   list.sort((a,b)=>{let x=a[st.sort],y=b[st.sort];if(st.sort==='s'){x=order[x];y=order[y]}if(st.sort==='name'){x=pnum(a.name);y=pnum(b.name);if(x===y){x=a.name;y=b.name}}if(x==null)x=-1e12;if(y==null)y=-1e12;return(typeof x==='string'?x.localeCompare(y):x-y)*st.dir});
   const latest=Object.keys(hist).sort().pop();
-  $('#tb').innerHTML=list.map(p=>`<tr data-id="${esc(p.id)}" class="${p.archived?'arch':''}"><td class="pj" title="${esc(p.name)}"><b>${esc(baseName(p.name))}</b>${latest&&p.seen&&p.seen<latest?'<br><span class="stale">Not in last sync — closed in Xero?</span>':''}</td><td>${esc(p.client)}</td><td>${esc(p.stage)}</td><td class="num">${money(p.b)}${p.over?'*':''}</td><td class="num">${money(p.scope)}</td><td class="num">${p.ext?money(p.ext):'—'}</td><td class="num">${money(p.invoiced)}</td><td class="num" style="color:var(--mute)">${p.wo>0?money(p.wo):p.woHours>0?esc(p.woHours)+' h':'—'}</td><td class="num"><b>${money(p.ready)}</b></td><td class="num">${money(p.contr)}</td><td class="num">${p.hours!=null?esc(p.hours):'—'}</td><td class="num" style="${p.s!=='none'?`color:${SC[p.s]};font-weight:600`:''}">${pct(p.spent)}</td><td class="num">${pct(p.inv)}</td><td class="num${p.invoiced>p.tasks?' ahd':p.bal<0?' neg':''}">${money(p.bal)}</td><td><span class="pill s-${p.s}">${SL[p.s]}</span></td></tr>`).join('')||'<tr><td colspan="15" class="note">No matching projects.</td></tr>';
+  $('#tb').innerHTML=list.map(p=>`<tr data-id="${esc(p.id)}" class="${p.archived?'arch':''}"><td class="pj" title="${esc(p.name)}"><b>${esc(baseName(p.name))}</b>${latest&&p.seen&&p.seen<latest?'<br><span class="stale">Not in last sync — closed in Xero?</span>':''}</td><td>${esc(p.client)}</td><td>${esc(p.stage)}</td><td class="num">${money(p.b)}${p.over?'*':''}</td><td class="num">${money(p.scope)}</td><td class="num">${p.extrasQuoted>0||p.ext>0?money(Math.max(p.extrasQuoted||0,p.ext||0)):'—'}</td><td class="num">${money(p.invoiced)}</td><td class="num" style="color:var(--mute)">${p.wo>0?money(p.wo):p.woHours>0?esc(p.woHours)+' h':'—'}</td><td class="num"><b>${money(p.ready)}</b></td><td class="num">${money(p.contr)}</td><td class="num">${p.hours!=null?esc(p.hours):'—'}</td><td class="num" style="${p.s!=='none'?`color:${SC[p.s]};font-weight:600`:''}">${pct(p.spent)}</td><td class="num">${pct(p.inv)}</td><td class="num${p.invoiced>p.tasks?' ahd':p.bal<0?' neg':''}">${money(p.bal)}</td><td><span class="pill s-${p.s}">${SL[p.s]}</span></td></tr>`).join('')||'<tr><td colspan="15" class="note">No matching projects.</td></tr>';
   const t=k=>list.reduce((a,p)=>a+(p[k]||0),0);
   $('#tf').innerHTML=list.length?`<tr><td>${list.length} projects</td><td></td><td></td><td class="num">${money(t('b'))}</td><td class="num">${money(t('scope'))}</td><td class="num">${money(t('ext'))}</td><td class="num">${money(t('invoiced'))}</td><td class="num">${money(t('wo'))}</td><td class="num">${money(t('ready'))}</td><td class="num">${money(t('contr'))}</td><td class="num">${Math.round(t('hours'))||'—'}</td><td></td><td></td><td class="num">${money(t('bal'))}</td><td></td></tr>`:'';
   if(document.activeElement!==$('#risk'))$('#risk').value=settings.risk;
@@ -300,10 +305,11 @@ function profHTML(id){
   const paidNet=inv.reduce((a,i)=>a+(i.total?i.net*i.paid/i.total:0),0);
   const owing=inv.reduce((a,i)=>a+i.owing,0);
   const overdue=inv.filter(i=>i.owing>0&&i.due&&i.due<td).reduce((a,i)=>a+i.owing,0);
-  const cost=p.cost!=null?p.cost:null;
+  const sc=staffCost(p);
+  const cost=sc.known?sc.cost+(p.contr||0):null;
   const profit=cost!=null?net-cost:null,mPct=profit!=null&&net>0?profit/net:null;
   const cash=cost!=null?paidNet-cost:null,cPct=cash!=null&&paidNet>0?cash/paidNet:null;
-  const costNote=cost==null?'<p class="note">Cost to you (staff time at the cost rates set in Xero Projects, plus expenses) comes through with the Xero Projects sync.</p>':'';
+  const costNote=!p.minsByUser?'<p class="note">Staff time comes through with the next Xero sync.</p>':sc.missing.length?`<p class="note" style="color:var(--risk)">Add a staff cost rate for ${sc.missing.map(esc).join(', ')} at the bottom of the page${sc.known?' — cost shown is incomplete':''}.</p>`:'';
   const gap=Math.abs(net-p.invoiced)>1?`<p class="note">Xero Projects shows ${money(p.invoiced)} invoiced; these invoices add up to ${money(net)}. An invoice whose reference doesn't name this project and stage won't be picked up.</p>`:'';
   const row=i=>{const st2=i.owing<=0?'Paid':(i.due&&i.due<td?'Overdue':'Unpaid');const c=st2==='Paid'?'var(--ok)':st2==='Overdue'?'var(--over)':'var(--risk)';return`<tr><td>${esc(i.number)}<br><span style="color:var(--mute)">${esc(i.date)}</span></td><td>${esc(i.ref)}</td><td class="num">${money(i.net)}</td><td><span class="pill" style="color:${c}">${st2}</span>${i.owing>0&&i.paid>0?`<br><span style="color:var(--mute)">${money(i.owing)} owing</span>`:''}</td></tr>`};
   const paid=inv.filter(i=>i.owing<=0),unpaid=inv.filter(i=>i.owing>0);
@@ -317,12 +323,14 @@ function profErr(e){return e&&e.message==='Please sign in'?'Please sign in again
 const invByClient={};
 async function fetchInvoices(p){const k=p.client||p.id;if(!invByClient[k])invByClient[k]=api('/invoices/'+encodeURIComponent(p.id)).then(r=>r.invoices||[]).catch(e=>{delete invByClient[k];throw e});return invByClient[k]}
 
+function staffName(id){const s=staff.find(x=>x.id===id);return s?s.name:'Staff '+String(id).slice(0,4)}
+function staffCost(p){const r=settings.staffRates||{},m=p.minsByUser||{};let cost=0,known=false;const missing=[];for(const[u,min]of Object.entries(m)){if(!min)continue;if(r[u]!=null){cost+=min/60*r[u];known=true}else missing.push(staffName(u))}if(!Object.keys(m).length&&p.minsByUser)known=true;return{cost,known:known&&!missing.length?true:known,missing}}
 function drawDetail(){
   const p0=projects.find(p=>p.id===st.sel);if(!p0)return closeDr();
   if($('#dr').contains(document.activeElement)&&document.activeElement.matches('input,textarea,select'))return;
   const p=calc(p0),e=edits[p.id]||{};
   $('#drc').innerHTML=`<span class="pill s-${p.s}">${SL[p.s]}</span><h3 style="margin-top:10px">${esc(p.name)}</h3><p class="note">${esc(p.client)}${p.deadline?' · deadline '+esc(p.deadline):''}</p>
-  <div class="mets"><div><span>Budget (quoted fee)</span><b>${money(p.b)}</b>${p.estimate&&Math.round(p.estimate)!==Math.round(p0.budget)?`<span>Xero estimate ${money(p.estimate)} incl. extras</span>`:''}</div><div><span>Work in scope</span><b>${money(p.scope)}</b></div><div><span>Extras (out of scope)</span><b>${p.ext?money(p.ext):'—'}</b></div><div><span>Invoiced</span><b>${money(p.invoiced)}</b>${p.invoiced>p.tasks?`<span style="color:var(--ahead)">${money(p.invoiced-p.tasks)} ahead of work</span>`:''}</div><div><span>Uninvoiced work</span><b>${money(p.uninv)}</b></div><div><span>Deposit still held</span><b>${p.dep?money(p.dep):'—'}</b></div><div><span>Ready to invoice</span><b>${money(p.ready)}</b></div><div><span>Written off</span><b>${p.woHours>0?(p.wo>0?money(p.wo):'')+' ':'—'}</b>${p.woHours>0?`<span>${esc(p.woHours)} h non-chargeable${p.woRate?' at '+money(p.woRate)+'/h':''}</span>`:''}</div><div><span>Budget spent (scope)</span><b>${pct(p.spent)}</b></div><div><span>Remaining budget</span><b class="${p.b-p.scope<0?'neg':''}">${p.b?money(p.b-p.scope):'—'}</b></div><div><span>${p.hours!=null?'Hours logged':'Contractors'}</span><b>${p.hours!=null?esc(p.hours):money(p.contr)}</b></div></div>
+  <div class="mets"><div><span>Budget (quoted fee)</span><b>${money(p.b)}</b>${p.estimate&&Math.round(p.estimate)!==Math.round(p0.budget)?`<span>Xero estimate ${money(p.estimate)} incl. extras</span>`:''}</div><div><span>Work in scope</span><b>${money(p.scope)}</b></div><div><span>Extras (out of scope)</span><b>${p.extrasQuoted>0||p.ext>0?money(p.extrasQuoted||0)+' quoted':'—'}</b>${p.extrasQuoted>0||p.ext>0?`<span>${money(p.ext||0)} done so far</span>`:''}</div><div><span>Invoiced</span><b>${money(p.invoiced)}</b>${p.invoiced>p.tasks?`<span style="color:var(--ahead)">${money(p.invoiced-p.tasks)} ahead of work</span>`:''}</div><div><span>Uninvoiced work</span><b>${money(p.uninv)}</b></div><div><span>Deposit still held</span><b>${p.dep?money(p.dep):'—'}</b></div><div><span>Ready to invoice</span><b>${money(p.ready)}</b></div><div><span>Written off</span><b>${p.woHours>0?(p.wo>0?money(p.wo):'')+' ':'—'}</b>${p.woHours>0?`<span>${esc(p.woHours)} h non-chargeable${p.woRate?' at '+money(p.woRate)+'/h':''}</span>`:''}</div><div><span>Budget spent (scope)</span><b>${pct(p.spent)}</b></div><div><span>Remaining budget</span><b class="${p.b-p.scope<0?'neg':''}">${p.b?money(p.b-p.scope):'—'}</b></div><div><span>${p.hours!=null?'Hours logged':'Contractors'}</span><b>${p.hours!=null?esc(p.hours):money(p.contr)}</b></div></div>
   ${Array.isArray(p.taskList)&&p.taskList.length?`<h2 style="font-size:16px">Tasks</h2><table class="xt"><tbody>${p.taskList.map(t=>`<tr class="${isExtra(t.n)?'x':''}${t.w?' w':''}"><td>${esc(t.n)}</td><td class="num">${t.w?(t.h!=null?esc(t.h)+' h':'—'):money(t.a)}</td><td class="num" style="color:var(--mute)">${t.u?money(t.u)+' to bill':''}</td></tr>`).join('')}</tbody></table>`:''}
   <h2 style="font-size:16px">Profitability</h2><div id="prof">${profHTML(p.id)}</div>
   <h2 style="font-size:16px">History</h2>${spark(p.id)}
@@ -371,6 +379,7 @@ $('#burn').onclick=e=>{const id=e.target.closest('.br')?.dataset.id;if(id)openDr
 $('#dx').onclick=closeDr;
 $('#drc').onclick=e=>{if(e.target.dataset.act==='profRetry'){const pp=projects.find(x=>x.id===st.sel);if(pp)loadProf(pp,true)}if(e.target.id==='eSave')saveEdit();if(e.target.id==='eCancel')closeDr()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDr()});
+$('#rates').onchange=async e=>{const id=e.target.dataset.rate;if(!id)return;try{const r=await api('/settings',{method:'PUT',body:JSON.stringify({staffRates:{[id]:e.target.value.trim()}})});settings={risk:80,...r.settings};e.target.blur();render()}catch(err){msg(err.message,true)}};
 $('#risk').onchange=async e=>{try{const r=await api('/settings',{method:'PUT',body:JSON.stringify({risk:e.target.value})});settings=r.settings;render()}catch(err){msg(err.message,true)}};
 
 const xs=new URLSearchParams(location.search).get('xero');

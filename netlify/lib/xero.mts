@@ -132,19 +132,35 @@ export async function runSync() {
     // Task breakdown per project, to separate out-of-scope "extra" tasks
     // Task lists are cached and only re-fetched when a project's totals change, to save Xero requests
     const sig = (p: any) => [amt(p.estimate), amt(p.totalTaskAmount), amt(p.totalExpenseAmount), p.minutesLogged, amt(p.totalInvoiced), amt(p.totalToBeInvoiced)].join("|");
-    const cache = await getJSON<Record<string, { sig: string; items: any[] }>>("xero/tasks", {});
+    const cache = await getJSON<Record<string, { sig: string; items: any[]; mins?: Record<string, number> }>>("xero/tasks", {});
     const tasksBy: Record<string, any[]> = {};
-    const fresh: Record<string, { sig: string; items: any[] }> = {};
+    const fresh: Record<string, { sig: string; items: any[]; mins?: Record<string, number> }> = {};
+    const minsBy: Record<string, Record<string, number>> = {};
     for (const p of items) {
       const k = sig(p), c = cache[p.projectId];
-      if (c && c.sig === k) { tasksBy[p.projectId] = c.items; fresh[p.projectId] = c; continue; }
+      if (c && c.sig === k && c.mins) { tasksBy[p.projectId] = c.items; minsBy[p.projectId] = c.mins; fresh[p.projectId] = c; continue; }
       try {
         const r = await api(`https://api.xero.com/projects.xro/2.0/Projects/${p.projectId}/Tasks?pageSize=100`);
         tasksBy[p.projectId] = r.items || [];
-        fresh[p.projectId] = { sig: k, items: tasksBy[p.projectId] };
+        // Time entries: minutes per staff member, for cost to you
+        const mins: Record<string, number> = {};
+        let tp = 1, tps = 1;
+        do {
+          const t = await api(`https://api.xero.com/projects.xro/2.0/Projects/${p.projectId}/Time?pageSize=500&page=${tp}`);
+          for (const e of t.items || []) if (e.userId) mins[e.userId] = (mins[e.userId] || 0) + (e.duration || 0);
+          tps = t.pagination?.pageCount || 1; tp++;
+        } while (tp <= tps && tp <= 20);
+        minsBy[p.projectId] = mins;
+        fresh[p.projectId] = { sig: k, items: tasksBy[p.projectId], mins };
       } catch (e) { console.error("Tasks failed for", p.name, e); }
     }
     await setJSON("xero/tasks", fresh);
+    // Staff names for the cost-rate list
+    try {
+      const u = await api(`https://api.xero.com/projects.xro/2.0/projectsusers?pageSize=100`);
+      const staff = (u.items || []).map((x: any) => ({ id: x.userId, name: x.name || x.email || x.userId }));
+      if (staff.length) await setJSON("xero/staff", staff);
+    } catch (e) { console.error("Staff list failed", e); }
     const isExtra = (n: string) => /extra/i.test(n || "");
 
     const used = new Set<string>();
@@ -174,7 +190,8 @@ export async function runSync() {
         hours: p.minutesLogged != null ? Math.round(p.minutesLogged / 6) / 10 : null,
         deadline: p.deadlineUtc ? String(p.deadlineUtc).slice(0, 10) : null,
         xeroId: p.projectId ?? null,
-        cost: costOf(p) ?? (tl && tl.some(t => costOf(t) != null) ? tl.reduce((a, t) => a + (costOf(t) || 0), 0) + amt(p.totalExpenseAmount) : null),
+        minsByUser: minsBy[p.projectId] || null,
+        extrasQuoted: Math.round(extrasQuoted * 100) / 100,
         // Deposit invoiced but not yet used up by a progress invoice
         depositHeld: p.deposit != null ? Math.max(0, amt(p.deposit) - amt(p.depositApplied)) : null,
         extras: ex.reduce((a, t) => a + amt(t.totalAmount), 0),

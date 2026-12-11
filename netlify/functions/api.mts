@@ -18,13 +18,14 @@ async function allData() {
     await setJSON("history", SEED_HISTORY);
     await setJSON("settings", { risk: 80, lastSync: "2026-12-10T22:53:00.000Z", source: "Google Sheet (initial import)" });
   }
-  const [edits, history, settings, xero] = await Promise.all([
+  const [edits, history, settings, xero, staff] = await Promise.all([
     getJSON<Record<string, Edit>>("edits", {}),
     getJSON<History>("history", {}),
     getJSON<Settings>("settings", { risk: 80 }),
     xeroStatus(),
+    getJSON<{ id: string; name: string }[]>("xero/staff", []),
   ]);
-  return { projects, edits, history, settings, xero };
+  return { projects, edits, history, settings, xero, staff };
 }
 
 export default async (req: Request, context: Context) => {
@@ -83,6 +84,13 @@ export default async (req: Request, context: Context) => {
       const b: any = await req.json();
       const s = await getJSON<Settings>("settings", { risk: 80 });
       if (b.risk !== undefined) s.risk = Math.min(100, Math.max(1, Math.round(num(b.risk) || 80)));
+      if (b.staffRates && typeof b.staffRates === "object") {
+        const r: Record<string, number> = { ...(s.staffRates || {}) };
+        for (const [k, v] of Object.entries(b.staffRates).slice(0, 100)) {
+          if (v === "" || v === null) delete r[k]; else r[String(k).slice(0, 64)] = Math.max(0, num(v));
+        }
+        s.staffRates = r;
+      }
       await setJSON("settings", s);
       return json({ ok: true, settings: s });
     }
