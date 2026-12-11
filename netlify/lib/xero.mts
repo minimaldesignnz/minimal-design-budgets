@@ -103,6 +103,9 @@ const costOf = (o: any): number | null => {
 
 /** Pull in-progress Xero Projects and store them. */
 export async function runSync() {
+  const lock = await getJSON<number>("sync/lock", 0);
+  if (Date.now() - lock < 90_000) throw new Error("A sync is already running. Try again in a minute.");
+  await setJSON("sync/lock", Date.now());
   try {
     let page = 1, pages = 1;
     const items: any[] = [];
@@ -114,24 +117,34 @@ export async function runSync() {
     } while (page <= pages && page <= 20);
 
     const ids = [...new Set(items.map(p => p.contactId).filter(Boolean))] as string[];
-    const names: Record<string, string> = {};
-    for (let i = 0; i < ids.length; i += 50) {
-      const r = await api(`https://api.xero.com/api.xro/2.0/Contacts?IDs=${ids.slice(i, i + 50).join(",")}`);
+    const names: Record<string, string> = await getJSON<Record<string, string>>("xero/contacts", {});
+    const missing = ids.filter(id => !names[id]);
+    for (let i = 0; i < missing.length; i += 50) {
+      const r = await api(`https://api.xero.com/api.xro/2.0/Contacts?IDs=${missing.slice(i, i + 50).join(",")}`);
       for (const c of r.Contacts || []) names[c.ContactID] = c.Name;
     }
+    if (missing.length) await setJSON("xero/contacts", names);
 
     // Leave out internal projects (our own companies as the client)
     const internal = (n: string) => /^minimal\s+(architects|design)\b/i.test((n || "").trim());
     for (let i = items.length - 1; i >= 0; i--) if (internal(names[items[i].contactId])) items.splice(i, 1);
 
     // Task breakdown per project, to separate out-of-scope "extra" tasks
+    // Task lists are cached and only re-fetched when a project's totals change, to save Xero requests
+    const sig = (p: any) => [amt(p.estimate), amt(p.totalTaskAmount), amt(p.totalExpenseAmount), p.minutesLogged, amt(p.totalInvoiced), amt(p.totalToBeInvoiced)].join("|");
+    const cache = await getJSON<Record<string, { sig: string; items: any[] }>>("xero/tasks", {});
     const tasksBy: Record<string, any[]> = {};
+    const fresh: Record<string, { sig: string; items: any[] }> = {};
     for (const p of items) {
+      const k = sig(p), c = cache[p.projectId];
+      if (c && c.sig === k) { tasksBy[p.projectId] = c.items; fresh[p.projectId] = c; continue; }
       try {
         const r = await api(`https://api.xero.com/projects.xro/2.0/Projects/${p.projectId}/Tasks?pageSize=100`);
         tasksBy[p.projectId] = r.items || [];
+        fresh[p.projectId] = { sig: k, items: tasksBy[p.projectId] };
       } catch (e) { console.error("Tasks failed for", p.name, e); }
     }
+    await setJSON("xero/tasks", fresh);
     const isExtra = (n: string) => /\bextras?\b/i.test(n || "");
 
     const used = new Set<string>();
@@ -183,6 +196,8 @@ export async function runSync() {
     const s = await getJSON<Settings>("settings", { risk: 80 });
     await setJSON("settings", { ...s, lastError: String(e.message || e), lastErrorAt: new Date().toISOString() });
     throw e;
+  } finally {
+    await setJSON("sync/lock", 0);
   }
 }
 

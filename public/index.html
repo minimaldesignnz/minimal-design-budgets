@@ -347,7 +347,8 @@ function parseCSV(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length
 const toRows=rows=>rows.filter(r=>{const n=(r[0]||'').trim();return n&&!/^client$/i.test((r[1]||'').trim())&&!n.startsWith('#')&&!/^(total|project)$/i.test(n)}).map(r=>({name:r[0].trim(),client:(r[1]||'').trim(),budget:num(r[2]),tasks:num(r[3]),invoiced:num(r[4]),uninv:num(r[5]),contr:num(r[6])}));
 
 function showLogin(){$('#login').classList.add('on');setTimeout(()=>$('#pw').focus(),50)}
-async function load(){try{apply(await api('/data'));$('#login').classList.remove('on')}catch(e){if(e.message!=='Please sign in')msg('Could not load data: '+e.message,true)}}
+async function autoSync(){if(!xero.connected)return;const st=$('#sync');const was=st.textContent;st.textContent='Checking Xero for changes…';try{const r=await api('/sync?auto=1',{method:'POST'});if(!r.skipped)apply(r)}catch(e){}st.textContent=was;renderXero()}
+async function load(){try{apply(await api('/data'));$('#login').classList.remove('on');autoSync()}catch(e){if(e.message!=='Please sign in')msg('Could not load data: '+e.message,true)}}
 
 $('#lf').onsubmit=async e=>{e.preventDefault();$('#lerr').textContent='';const b=e.submitter;if(b)b.disabled=true;
   try{await api('/login',{method:'POST',body:JSON.stringify({password:$('#pw').value})});$('#pw').value='';await load()}catch(err){$('#lerr').textContent=err.message}if(b)b.disabled=false};

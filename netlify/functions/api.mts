@@ -84,6 +84,13 @@ export default async (req: Request, context: Context) => {
     }
 
     if (path === "/sync" && m === "POST") {
+      // ?auto=1 comes from opening the page: only sync if the data is over 15 minutes old
+      if (url.searchParams.get("auto")) {
+        const st = await getJSON<Settings>("settings", { risk: 80 });
+        const x = await xeroStatus();
+        const age = st.lastSync ? Date.now() - Date.parse(st.lastSync) : Infinity;
+        if (!x.connected || age < 15 * 60_000) return json({ ok: true, skipped: true });
+      }
       const n = await runSync();
       return json({ ok: true, count: n, ...(await allData()) });
     }
