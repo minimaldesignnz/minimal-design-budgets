@@ -237,7 +237,7 @@ function renderXero(){
 
 function renderRates(){const el=$('#rates');if(!el||el.contains(document.activeElement))return;const ids=new Set(staff.map(s=>s.id));for(const p of projects)for(const u of Object.keys(p.minsByUser||{}))ids.add(u);
   if(!ids.size){el.innerHTML='';return}const r=settings.staffRates||{};
-  el.innerHTML=`<div style="width:100%"><b style="color:var(--ink)">Staff cost rates</b> <span>per hour, excl GST — copy them from Xero Projects → Settings → Staff cost rates</span></div>`+[...ids].map(id=>`<label style="display:flex;gap:8px;align-items:center">${esc(staffName(id))} <input type="number" min="0" step="0.01" data-rate="${esc(id)}" value="${r[id]??''}" placeholder="$"></label>`).join('')}
+  el.innerHTML=`<div style="width:100%"><b style="color:var(--ink)">Staff cost rates</b> <span>per hour, excl GST — copy them from Xero Projects → Settings → Staff cost rates</span></div>`+`<div style="width:100%"><button class="btn" type="button" id="bPasteRates">Paste from Xero</button> <span id="rateMsg"></span><div id="rateBox" style="display:none;margin-top:8px"><textarea id="rateTxt" style="width:100%;min-height:120px;border:1.5px solid var(--line);border-radius:6px;padding:10px;font-size:14px;background:var(--bg);color:var(--ink)" placeholder="In Xero open Projects → Settings → Staff cost rates, select the whole list (Ctrl+A), copy (Ctrl+C) and paste here"></textarea><button class="btn pri" type="button" id="bApplyRates" style="margin-top:8px">Use these rates</button></div></div>`+[...ids].map(id=>`<label style="display:flex;gap:8px;align-items:center">${esc(staffName(id))} <input type="number" min="0" step="0.01" data-rate="${esc(id)}" value="${r[id]??''}" placeholder="$"></label>`).join('')}
 function render(){renderRates();
   renderXero();
   const all=projects.filter(p=>!isInternal(p)).map(calc);
@@ -379,6 +379,13 @@ $('#burn').onclick=e=>{const id=e.target.closest('.br')?.dataset.id;if(id)openDr
 $('#dx').onclick=closeDr;
 $('#drc').onclick=e=>{if(e.target.dataset.act==='profRetry'){const pp=projects.find(x=>x.id===st.sel);if(pp)loadProf(pp,true)}if(e.target.id==='eSave')saveEdit();if(e.target.id==='eCancel')closeDr()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDr()});
+function parseRates(txt){const out={},miss=[];const norm=x=>x.toLowerCase().replace(/\s+/g,' ').trim();const T=norm(txt);
+  const ids=new Set(staff.map(s=>s.id));for(const p of projects)for(const u of Object.keys(p.minsByUser||{}))ids.add(u);
+  for(const id of ids){const nm=norm(staffName(id));const i=nm?T.indexOf(nm):-1;if(i<0){miss.push(staffName(id));continue}const m=T.slice(i+nm.length).match(/-?\d[\d,]*(?:\.\d+)?/);if(m)out[id]=String(+m[0].replace(/,/g,''));else miss.push(staffName(id))}
+  return{out,miss}}
+$('#rates').onclick=async e=>{if(e.target.id==='bPasteRates'){const b=$('#rateBox');b.style.display=b.style.display==='none'?'block':'none';$('#rateTxt').focus()}
+  if(e.target.id==='bApplyRates'){const{out,miss}=parseRates($('#rateTxt').value);const n=Object.keys(out).length;if(!n){$('#rateMsg').textContent='No staff names found in the pasted text.';return}
+    try{const r=await api('/settings',{method:'PUT',body:JSON.stringify({staffRates:out})});settings={risk:80,...r.settings};render();$('#rateMsg').textContent=`Saved ${n} rate${n>1?'s':''}.`+(miss.length?' Not found: '+miss.join(', ')+'.':'')}catch(err){$('#rateMsg').textContent=err.message}}};
 $('#rates').onchange=async e=>{const id=e.target.dataset.rate;if(!id)return;try{const r=await api('/settings',{method:'PUT',body:JSON.stringify({staffRates:{[id]:e.target.value.trim()}})});settings={risk:80,...r.settings};e.target.blur();render()}catch(err){msg(err.message,true)}};
 $('#risk').onchange=async e=>{try{const r=await api('/settings',{method:'PUT',body:JSON.stringify({risk:e.target.value})});settings=r.settings;render()}catch(err){msg(err.message,true)}};
 
