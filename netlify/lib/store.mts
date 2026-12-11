@@ -3,7 +3,7 @@ import { getStore } from "@netlify/blobs";
 export type Project = {
   id: string; name: string; client: string;
   budget: number; tasks: number; invoiced: number; uninv: number; contr: number;
-  hours?: number | null; deadline?: string | null; depositHeld?: number | null; estimate?: number; minsByUser?: Record<string, number> | null; extrasQuoted?: number; writeoff?: number | null; woHours?: number; woRate?: number | null; extras?: number; extrasUninv?: number; taskList?: { n: string; a: number; u: number; w?: boolean; h?: number }[]; xeroId?: string | null; seen: string;
+  hours?: number | null; deadline?: string | null; depositHeld?: number | null; estimate?: number; minsByUser?: Record<string, number> | null; extrasQuoted?: number; writeoff?: number | null; woHours?: number; woRate?: number | null; extras?: number; extrasUninv?: number; taskList?: { n: string; a: number; u: number; w?: boolean; h?: number; q?: number }[]; xeroId?: string | null; seen: string;
 };
 export type Edit = { budget: number | null; deposit?: number | null; stage: string; notes: string; archived: boolean; updatedAt?: string };
 export type Settings = { risk: number; xeroFields?: string[]; staffRates?: Record<string, number>; lastSync?: string; source?: string; lastError?: string | null; lastErrorAt?: string | null };

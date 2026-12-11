@@ -95,7 +95,7 @@ h2{font-size:20px;margin:0 0 4px;font-weight:700}
 .ready li small{display:block;color:var(--mute);font-size:12px;white-space:nowrap}
 .ready li div{min-width:0;overflow:hidden}.ready li div>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dep{font-size:13px;color:var(--mute);margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
-.bars{display:grid;gap:4px}.trx{position:relative;height:8px}.trx .exq{position:absolute;inset:0 auto 0 0;border:1.2px dashed var(--ink);border-radius:2px}.trx .ex{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 4px);border:1px solid var(--ink);border-radius:2px}
+.bars{display:grid;gap:4px}.trx{display:flex;align-items:center;gap:2px;height:10px}.trx .seg{flex:none;position:relative;height:100%;border:1.2px dashed var(--ink);border-radius:2px;overflow:hidden}.trx .seg:hover{border-style:solid}.trx .fill{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 4px)}.trx .xl{flex:none;font-size:11px;line-height:1;color:var(--mute);margin-left:4px;white-space:nowrap}
 .trk .ex{position:absolute;top:4px;bottom:4px;background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 5px);border:1px solid var(--ink);border-radius:1px}
 .xt{width:100%;font-size:13px;margin:6px 0 4px}.xt td{padding:5px 4px}.xt .w td:first-child::after{content:" written off";font-size:11px;font-weight:600;border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px;color:var(--mute)}
 .xt .x td:first-child::after{content:" extra";font-size:11px;font-weight:600;border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px}
@@ -243,6 +243,12 @@ function renderXero(){
 function renderRates(){const el=$('#rates');if(!el||el.contains(document.activeElement))return;const ids=new Set(staff.map(s=>s.id));for(const p of projects)for(const u of Object.keys(p.minsByUser||{}))ids.add(u);
   if(!ids.size){el.innerHTML='';return}const r=settings.staffRates||{};
   el.innerHTML=`<div style="width:100%"><b style="color:var(--ink)">Staff cost rates</b> <span>per hour, excl GST — copy them from Xero Projects → Settings → Staff cost rates</span></div>`+`<div style="width:100%"><button class="btn" type="button" id="bPasteRates">Paste from Xero</button> <span id="rateMsg"></span><div id="rateBox" style="display:none;margin-top:8px"><textarea id="rateTxt" style="width:100%;min-height:120px;border:1.5px solid var(--line);border-radius:6px;padding:10px;font-size:14px;background:var(--bg);color:var(--ink)" placeholder="In Xero open Projects → Settings → Staff cost rates, select the whole list (Ctrl+A), copy (Ctrl+C) and paste here"></textarea><button class="btn pri" type="button" id="bApplyRates" style="margin-top:8px">Use these rates</button></div></div>`+[...ids].map(id=>`<label style="display:flex;gap:8px;align-items:center">${esc(staffName(id))} <input type="number" min="0" step="0.01" data-rate="${esc(id)}" value="${r[id]??''}" placeholder="$"></label>`).join('')}
+function extrasLine(p,w){
+  if(!(p.extrasQuoted>0||p.ext>0))return'';
+  const tasks=(p.taskList||[]).filter(t=>isExtra(t.n)&&(t.q>0||t.a>0));
+  const segs=tasks.length?tasks:[{n:'Extras',q:p.extrasQuoted||0,a:p.ext||0}];
+  return`<span class="trx">${segs.map(t=>{const full=Math.max(t.q||0,t.a||0),done=full>0?Math.min(1,(t.a||0)/full)*100:0;
+    return`<span class="seg" style="width:${w(full)}" title="${esc(t.n)}: ${money(t.q||0)} quoted, ${money(t.a||0)} done"><span class="fill" style="width:${done.toFixed(1)}%"></span></span>`}).join('')}<span class="xl">extras</span></span>`}
 function render(){renderRates();
   renderXero();
   const all=projects.filter(p=>!isInternal(p)).map(calc);
@@ -254,7 +260,7 @@ function render(){renderRates();
   const rows=live.filter(p=>p.b||p.tasks||p.invoiced).sort((a,b)=>pnum(a.name)-pnum(b.name)||a.name.localeCompare(b.name));
   const max=Math.max(1,...rows.map(p=>Math.max(p.b,p.scope,p.invoiced,p.extrasQuoted||0,p.ext||0)));
   const w=v=>Math.min(100,v/max*100).toFixed(2)+'%';
-  $('#burn').innerHTML=rows.length?rows.map(p=>{const[c,n]=code(p.name);return`<button class="br" data-id="${esc(p.id)}" title="${esc(p.name)}"><span class="nm"><small>${esc(c)}</small>${esc(n)}</span><span class="bars"><span class="trk"><span class="bud${p.b?'':' none'}" style="width:${p.b?w(p.b):'100%'}"></span><span class="wk" style="width:${w(Math.max(0,p.scope))};background:${SC[p.s]}"></span><span class="iv" style="left:${w(p.invoiced)}"></span></span>${p.extrasQuoted>0||p.ext>0?`<span class="trx" title="Extras: ${money(p.extrasQuoted||0)} quoted, ${money(p.ext||0)} done">${p.extrasQuoted>0?`<span class="exq" style="width:${w(p.extrasQuoted)}"></span>`:''}${p.ext>0?`<span class="ex" style="width:${w(p.ext)}"></span>`:''}</span>`:''}</span><span class="pc num" style="color:${p.s==='ok'||p.s==='none'?'inherit':SC[p.s]}">${pct(p.spent)}</span></button>`}).join(''):'<p class="note">No projects yet.</p>';
+  $('#burn').innerHTML=rows.length?rows.map(p=>{const[c,n]=code(p.name);return`<button class="br" data-id="${esc(p.id)}" title="${esc(p.name)}"><span class="nm"><small>${esc(c)}</small>${esc(n)}</span><span class="bars"><span class="trk"><span class="bud${p.b?'':' none'}" style="width:${p.b?w(p.b):'100%'}"></span><span class="wk" style="width:${w(Math.max(0,p.scope))};background:${SC[p.s]}"></span><span class="iv" style="left:${w(p.invoiced)}"></span></span>${extrasLine(p,w)}</span><span class="pc num" style="color:${p.s==='ok'||p.s==='none'?'inherit':SC[p.s]}">${pct(p.spent)}</span></button>`}).join(''):'<p class="note">No projects yet.</p>';
   const rd=live.filter(p=>p.ready>0).sort((a,b)=>b.ready-a.ready);
   $('#ready').innerHTML=rd.length?rd.map(p=>`<li><div><span>${esc(p.name)}</span>${p.dep>0?`<small>${money(p.uninv)} work less ${money(p.dep)} deposit</small>`:''}</div><b class="num">${money(p.ready)}</b></li>`).join(''):'<li><span>Nothing ready to invoice</span></li>';
   $('#readyTot').textContent=money(rd.reduce((a,p)=>a+p.ready,0));

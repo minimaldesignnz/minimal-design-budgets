@@ -174,11 +174,12 @@ export async function runSync() {
       const pm = paidTime.reduce((a, t) => a + t.totalMinutes, 0);
       const woRate = pm > 0 ? paidTime.reduce((a, t) => a + amt(t.totalAmount), 0) / (pm / 60) : null;
       // Quoted value of extra tasks: fixed price, or estimated hours x rate; falls back to the amount logged
-      const extrasQuoted = ex.reduce((sum, t) => {
+      const quoteOf = (t: any) => {
         const rate = amt(t.rate);
         const q = t.chargeType === "FIXED" ? rate : t.chargeType === "TIME" ? ((t.estimateMinutes || 0) / 60) * rate : 0;
-        return sum + (q > 0 ? q : amt(t.totalAmount));
-      }, 0);
+        return q > 0 ? q : amt(t.totalAmount);
+      };
+      const extrasQuoted = ex.reduce((sum, t) => sum + quoteOf(t), 0);
       let id = slug(String(p.name || p.projectId));
       while (used.has(id)) id += "-2";
       used.add(id);
@@ -199,7 +200,7 @@ export async function runSync() {
         woHours: Math.round(woMin / 6) / 10,
         woRate: woRate != null ? Math.round(woRate) : null,
         writeoff: woRate != null ? Math.round((woMin / 60) * woRate) : null,
-        taskList: tl ? tl.slice(0, 80).map(t => ({ n: String(t.name || "").slice(0, 120), a: amt(t.totalAmount), u: amt(t.amountToBeInvoiced), w: isWO(t), h: Math.round((t.totalMinutes || 0) / 6) / 10 })) : undefined,
+        taskList: tl ? tl.slice(0, 80).map(t => ({ n: String(t.name || "").slice(0, 120), a: amt(t.totalAmount), u: amt(t.amountToBeInvoiced), w: isWO(t), h: Math.round((t.totalMinutes || 0) / 6) / 10, q: Math.round(quoteOf(t) * 100) / 100 })) : undefined,
       };
     });
     // Remember which fields Xero returns, to check where cost figures live
