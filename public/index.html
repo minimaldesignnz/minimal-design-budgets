@@ -86,7 +86,7 @@ h2{font-size:20px;margin:0 0 4px;font-weight:700}
 .trk .wk{position:absolute;left:0;top:4px;bottom:4px;border-radius:1px}
 .trk .iv{position:absolute;top:-3px;bottom:-3px;width:2.5px;background:var(--ink)}
 .br .pc{font-size:14px;font-weight:600}
-@media(max-width:600px){.br{grid-template-columns:minmax(0,1fr) 52px}.br .nm{grid-column:1/-1}.br .trk{grid-column:1}}
+@media(max-width:600px){.br{grid-template-columns:minmax(0,1fr) 52px}.br .nm{grid-column:1/-1}.br .bars{grid-column:1}}
 .ready{border:1.5px solid var(--ink);padding:16px}
 .ready ol{list-style:none;margin:0;padding:0}
 .ready li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
@@ -95,7 +95,7 @@ h2{font-size:20px;margin:0 0 4px;font-weight:700}
 .ready li small{display:block;color:var(--mute);font-size:12px;white-space:nowrap}
 .ready li div{min-width:0;overflow:hidden}.ready li div>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dep{font-size:13px;color:var(--mute);margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
-.trk .exq{position:absolute;top:0;bottom:0;border:1.5px dashed var(--ink);border-left:0;border-radius:0 2px 2px 0}
+.bars{display:grid;gap:4px}.trx{position:relative;height:8px}.trx .exq{position:absolute;inset:0 auto 0 0;border:1.2px dashed var(--ink);border-radius:2px}.trx .ex{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 4px);border:1px solid var(--ink);border-radius:2px}
 .trk .ex{position:absolute;top:4px;bottom:4px;background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 5px);border:1px solid var(--ink);border-radius:1px}
 .xt{width:100%;font-size:13px;margin:6px 0 4px}.xt td{padding:5px 4px}.xt .w td:first-child::after{content:" written off";font-size:11px;font-weight:600;border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px;color:var(--mute)}
 .xt .x td:first-child::after{content:" extra";font-size:11px;font-weight:600;border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px}
@@ -104,7 +104,7 @@ h2{font-size:20px;margin:0 0 4px;font-weight:700}
 <div class="grid2">
   <section>
     <h2>Budget burn</h2>
-    <p class="note">In project-number order, all bars to the same scale. Budget is the quoted fee; extras are drawn after it. Click a project for details.</p>
+    <p class="note">In project-number order, all bars to the same scale. Budget is the quoted fee; extras show as a thin line underneath. Click a project for details.</p>
     <div class="legend"><span><i style="border:1.5px solid var(--ink)"></i>Budget</span><span><i style="background:var(--ok)"></i>Work done</span><span><i style="background:var(--risk)"></i>Nearing budget</span><span><i style="background:var(--over)"></i>Over budget</span><span><i style="background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 5px);border:1px solid var(--ink)"></i>Extras done</span><span><i style="border:1.5px dashed var(--ink)"></i>Extras quoted</span><span><i style="background:var(--ink);width:3px"></i>Invoiced</span></div>
     <div class="burn" id="burn"></div>
   </section>
@@ -252,9 +252,9 @@ function render(){renderRates();
   const K=[[money(sum('b')),'Total budget'],[money(sum('scope')),'Work in scope'],[money(sum('ext')),'Extras (out of scope)'],[money(sum('invoiced')),'Invoiced'],[money(sum('ready')),'Ready to invoice'],[nOver+' / '+nRisk,'Over budget / nearing',nOver>0]];
   $('#kpis').innerHTML=K.map(k=>`<div class="kpi${k[2]?' warn':''}"><b>${esc(k[0])}</b><span>${esc(k[1])}</span></div>`).join('');
   const rows=live.filter(p=>p.b||p.tasks||p.invoiced).sort((a,b)=>pnum(a.name)-pnum(b.name)||a.name.localeCompare(b.name));
-  const max=Math.max(1,...rows.map(p=>Math.max(p.b+(p.extrasQuoted||0),p.tasks,p.invoiced)));
+  const max=Math.max(1,...rows.map(p=>Math.max(p.b,p.scope,p.invoiced,p.extrasQuoted||0,p.ext||0)));
   const w=v=>Math.min(100,v/max*100).toFixed(2)+'%';
-  $('#burn').innerHTML=rows.length?rows.map(p=>{const[c,n]=code(p.name);return`<button class="br" data-id="${esc(p.id)}" title="${esc(p.name)}"><span class="nm"><small>${esc(c)}</small>${esc(n)}</span><span class="trk"><span class="bud${p.b?'':' none'}" style="width:${p.b?w(p.b):'100%'}"></span>${p.b&&p.extrasQuoted>0?`<span class="exq" style="left:${w(p.b)};width:${w(p.extrasQuoted)}" title="Extras quoted ${money(p.extrasQuoted)}"></span>`:''}<span class="wk" style="width:${w(Math.max(0,p.scope))};background:${SC[p.s]}"></span>${p.ext>0?`<span class="ex" style="left:${w(Math.max(0,p.scope))};width:${w(p.ext)}" title="Extras ${money(p.ext)}"></span>`:''}<span class="iv" style="left:${w(p.invoiced)}"></span></span><span class="pc num" style="color:${p.s==='ok'||p.s==='none'?'inherit':SC[p.s]}">${pct(p.spent)}</span></button>`}).join(''):'<p class="note">No projects yet.</p>';
+  $('#burn').innerHTML=rows.length?rows.map(p=>{const[c,n]=code(p.name);return`<button class="br" data-id="${esc(p.id)}" title="${esc(p.name)}"><span class="nm"><small>${esc(c)}</small>${esc(n)}</span><span class="bars"><span class="trk"><span class="bud${p.b?'':' none'}" style="width:${p.b?w(p.b):'100%'}"></span><span class="wk" style="width:${w(Math.max(0,p.scope))};background:${SC[p.s]}"></span><span class="iv" style="left:${w(p.invoiced)}"></span></span>${p.extrasQuoted>0||p.ext>0?`<span class="trx" title="Extras: ${money(p.extrasQuoted||0)} quoted, ${money(p.ext||0)} done">${p.extrasQuoted>0?`<span class="exq" style="width:${w(p.extrasQuoted)}"></span>`:''}${p.ext>0?`<span class="ex" style="width:${w(p.ext)}"></span>`:''}</span>`:''}</span><span class="pc num" style="color:${p.s==='ok'||p.s==='none'?'inherit':SC[p.s]}">${pct(p.spent)}</span></button>`}).join(''):'<p class="note">No projects yet.</p>';
   const rd=live.filter(p=>p.ready>0).sort((a,b)=>b.ready-a.ready);
   $('#ready').innerHTML=rd.length?rd.map(p=>`<li><div><span>${esc(p.name)}</span>${p.dep>0?`<small>${money(p.uninv)} work less ${money(p.dep)} deposit</small>`:''}</div><b class="num">${money(p.ready)}</b></li>`).join(''):'<li><span>Nothing ready to invoice</span></li>';
   $('#readyTot').textContent=money(rd.reduce((a,p)=>a+p.ready,0));
