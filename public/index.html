@@ -214,6 +214,7 @@ function calc(p){
 const pnum=n=>{const m=String(n).match(/^P(\d+)/);return m?+m[1]:1e9};
 const stageOf=n=>{const parts=String(n||'').split('_');if(parts.length<3)return'';const t=parts[parts.length-1].trim();return t?t[0].toUpperCase()+t.slice(1):''};
 const baseName=n=>{const parts=String(n||'').split('_');return parts.length<3?String(n||''):parts.slice(0,-1).join('_')};
+const isInternal=p=>/^minimal\s+(architects|design)\b/i.test(String(p.client||'').trim());
 const SL={over:'Over budget',risk:'Nearing budget',ok:'On track',none:'No budget'};
 const SC={over:'var(--over)',risk:'var(--risk)',ok:'var(--ok)',none:'var(--grey)'};
 const code=n=>{const m=n.match(/^(P\d+)_?(.*)$/);return m?[m[1],m[2].replace(/_/g,' · ')]:['',n]};
@@ -234,7 +235,7 @@ function renderXero(){
 
 function render(){
   renderXero();
-  const all=projects.map(calc);
+  const all=projects.filter(p=>!isInternal(p)).map(calc);
   const live=all.filter(p=>!p.archived);
   const sum=k=>live.reduce((a,p)=>a+(p[k]||0),0);
   const nOver=live.filter(p=>p.s==='over').length,nRisk=live.filter(p=>p.s==='risk').length;
@@ -358,7 +359,7 @@ $('#bImp').onclick=()=>{$('#imp').classList.add('on');$('#csv').focus()};
 $('#bClose').onclick=()=>$('#imp').classList.remove('on');
 $('#file').onchange=async e=>{const f=e.target.files[0];if(f)$('#csv').value=await f.text()};
 $('#bDoImp').onclick=async()=>{const b=$('#bDoImp');b.disabled=true;try{const r=await api('/import',{method:'POST',body:JSON.stringify({rows:toRows(parseCSV($('#csv').value))})});apply(r);msg(`Imported ${r.count} projects.`);$('#imp').classList.remove('on')}catch(e){msg('Import failed: '+e.message,true)}b.disabled=false};
-$('#bCsv').onclick=()=>{const q=v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;const L=[['Project','Client','Stage','Budget','Work','Invoiced','Uninvoiced','Contractors','Hours','Spent %','Billed %','Balance','Status','Notes']].concat(projects.map(calc).map(p=>[p.name,p.client,p.stage,p.b,p.tasks,p.invoiced,p.uninv,p.contr,p.hours??'',p.spent==null?'':Math.round(p.spent*100),p.inv==null?'':Math.round(p.inv*100),p.bal,SL[p.s],p.notes]));
+$('#bCsv').onclick=()=>{const q=v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;const L=[['Project','Client','Stage','Budget','Work','Invoiced','Uninvoiced','Contractors','Hours','Spent %','Billed %','Balance','Status','Notes']].concat(projects.filter(p=>!isInternal(p)).map(calc).map(p=>[p.name,p.client,p.stage,p.b,p.tasks,p.invoiced,p.uninv,p.contr,p.hours??'',p.spent==null?'':Math.round(p.spent*100),p.inv==null?'':Math.round(p.inv*100),p.bal,SL[p.s],p.notes]));
   const blob=new Blob([L.map(r=>r.map(c=>q(String(c??''))).join(',')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);const d=new Date();a.download=`Project budgets ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('#q').oninput=e=>{st.q=e.target.value;render()};
 $('#fs').onchange=e=>{st.fs=e.target.value;render()};

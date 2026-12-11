@@ -120,6 +120,10 @@ export async function runSync() {
       for (const c of r.Contacts || []) names[c.ContactID] = c.Name;
     }
 
+    // Leave out internal projects (our own companies as the client)
+    const internal = (n: string) => /^minimal\s+(architects|design)\b/i.test((n || "").trim());
+    for (let i = items.length - 1; i >= 0; i--) if (internal(names[items[i].contactId])) items.splice(i, 1);
+
     // Task breakdown per project, to separate out-of-scope "extra" tasks
     const tasksBy: Record<string, any[]> = {};
     for (const p of items) {
