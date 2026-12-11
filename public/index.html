@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project budgets</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm studio ledger, precise like a drawing set's title block.
+   IDEA: a drafting sheet — each project is a measured bar against its budget outline.
+   PICTURE: the budget burn chart, one row per job, outline = budget, fill = work, tick = invoiced.
+   COLOUR and TYPE: white paper / black ink, blue for healthy, amber for risk, red for over; Archivo throughout.
+   LAYOUT: header strip, KPI title block, burn chart + ready-to-invoice column, full project table. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121314);--ink:light-dark(#111214,#ececec);--mute:light-dark(#6b6e74,#9a9ea6);--line:light-dark(#dcdde0,#2c2e32);--soft:light-dark(#f3f4f6,#1b1c1f);--ok:light-dark(#2456d6,#6d93ff);--ahead:light-dark(#2456d6,#6d93ff);--risk:light-dark(#d48a14,#f0b04a);--over:light-dark(#d8362a,#ff6b5e);--grey:light-dark(#b9bcc2,#4a4d53)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1320px;margin:0 auto}
+button,select,input,textarea{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 16px;border:1.5px solid var(--ink);background:var(--bg);border-radius:6px;cursor:pointer;font-weight:600;font-size:15px}
+.btn.pri{background:var(--ink);color:var(--bg)}.btn:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:end;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:16px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em;text-wrap:balance}
+.sub{color:var(--mute);margin:6px 0 0;font-size:15px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+#msg{margin-top:12px;font-size:15px;min-height:1.5em}
+#msg.err{color:var(--over)}
+.xbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:14px;color:var(--mute);margin:-4px 0 12px}
+.xbar:empty{display:none}.xbar b{color:var(--ink)}.xbar .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
+.xbar a,.xbar button{color:var(--ink);font-weight:600;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;min-height:0;font-size:14px}
+#login{position:fixed;inset:0;background:var(--bg);z-index:20;display:none;place-items:center;padding:24px}
+#login.on{display:grid}#login form{width:min(360px,100%);border:2px solid var(--ink);padding:28px}
+#login h1{font-size:32px;margin-bottom:6px}#login input{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:6px;padding:0 12px;font-size:16px;background:var(--bg);margin:16px 0 12px}
+#login .btn{width:100%}#lerr{color:var(--over);font-size:14px;min-height:1.4em;margin:10px 0 0}
+</style>
+<div class="band">
+<header>
+  <div><h1>Project budgets</h1><p class="sub" id="sync">Loading projects…</p></div>
+  <div class="acts">
+    <button class="btn pri" id="bSync">Sync with Xero</button>
+    <button class="btn" id="bImp">Import CSV</button>
+    <button class="btn" id="bCsv">Download CSV</button>
+    <button class="btn" id="bOut">Sign out</button>
+  </div>
+</header>
+<div id="msg" role="status"></div>
+<div id="xbar" class="xbar"></div>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1.5px solid var(--ink);margin-top:8px}
+.kpi{padding:14px 16px;border-right:1px solid var(--line)}.kpi:last-child{border-right:0}
+.kpi b{display:block;font-size:clamp(22px,2.6vw,30px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi.warn b{color:var(--over)}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi:nth-child(3){border-right:0}.kpi:nth-child(-n+3){border-bottom:1px solid var(--line)}}
+@media(max-width:520px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{border-right:1px solid var(--line)!important;border-bottom:1px solid var(--line)}.kpi:nth-child(2n){border-right:0!important}}
+</style>
+<section class="kpis" id="kpis" aria-label="Portfolio totals"></section>
+
+<style>
+.grid2{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:28px;margin-top:28px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:20px;margin:0 0 4px;font-weight:700}
+.note{font-size:13px;color:var(--mute);margin:0 0 14px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin-bottom:10px}
+.legend i{display:inline-block;width:14px;height:10px;margin-right:6px;vertical-align:-1px}
+.burn{display:grid;gap:2px}
+.br{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr) 58px;gap:12px;align-items:center;padding:6px 4px;border:0;background:none;text-align:left;cursor:pointer;border-radius:4px;width:100%}
+.br:hover{background:var(--soft)}
+.br .nm{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br .nm small{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+.trk{position:relative;height:18px}
+.trk .bud{position:absolute;inset:0 auto 0 0;border:1.5px solid var(--ink);border-radius:2px}
+.trk .bud.none{border-style:dashed;border-color:var(--grey)}
+.trk .wk{position:absolute;left:0;top:4px;bottom:4px;border-radius:1px}
+.trk .iv{position:absolute;top:-3px;bottom:-3px;width:2.5px;background:var(--ink)}
+.br .pc{font-size:14px;font-weight:600}
+@media(max-width:600px){.br{grid-template-columns:minmax(0,1fr) 52px}.br .nm{grid-column:1/-1}.br .trk{grid-column:1}}
+.ready{border:1.5px solid var(--ink);padding:16px}
+.ready ol{list-style:none;margin:0;padding:0}
+.ready li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.ready li:last-child{border:0}
+.ready li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ready li small{display:block;color:var(--mute);font-size:12px;white-space:nowrap}
+.ready li div{min-width:0;overflow:hidden}.ready li div>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dep{font-size:13px;color:var(--mute);margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.trk .ex{position:absolute;top:4px;bottom:4px;background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 5px);border:1px solid var(--ink);border-radius:1px}
+.xt{width:100%;font-size:13px;margin:6px 0 4px}.xt td{padding:5px 4px}.xt .w td:first-child::after{content:" written off";font-size:11px;font-weight:600;border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px;color:var(--mute)}
+.xt .x td:first-child::after{content:" extra";font-size:11px;font-weight:600;border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px}
+.ready .tot{display:flex;justify-content:space-between;font-weight:800;font-size:18px;border-top:2px solid var(--ink);padding-top:10px;margin-top:6px}
+</style>
+<div class="grid2">
+  <section>
+    <h2>Budget burn</h2>
+    <p class="note">In project-number order, all bars to the same scale. Budget is the quoted fee; extras are drawn after it. Click a project for details.</p>
+    <div class="legend"><span><i style="border:1.5px solid var(--ink)"></i>Budget</span><span><i style="background:var(--ok)"></i>Work done</span><span><i style="background:var(--risk)"></i>Nearing budget</span><span><i style="background:var(--over)"></i>Over budget</span><span><i style="background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 5px);border:1px solid var(--ink)"></i>Extras (out of scope)</span><span><i style="background:var(--ink);width:3px"></i>Invoiced</span></div>
+    <div class="burn" id="burn"></div>
+  </section>
+  <aside>
+    <div class="ready"><h2>Ready to invoice</h2><p class="note">Uninvoiced work less any deposit not yet used up, largest first.</p><ol id="ready"></ol><div class="tot"><span>Total</span><span id="readyTot" class="num"></span></div><div class="dep" id="depNote"></div></div>
+  </aside>
+</div>
+
+<style>
+.tbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:36px 0 12px}
+.tbar h2{margin:0 auto 0 0}
+.tbar input,.tbar select{min-height:44px;border:1.5px solid var(--line);border-radius:6px;padding:0 12px;background:var(--bg);font-size:16px}
+.tbar label{font-size:14px;display:flex;gap:6px;align-items:center;min-height:44px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:600;text-align:left;border-bottom:2px solid var(--ink);padding:8px 10px;white-space:nowrap;cursor:pointer;user-select:none}
+th.num{text-align:right}th[aria-sort]::after{content:" ↓";color:var(--mute)}th[aria-sort=ascending]::after{content:" ↑"}
+td{padding:9px 10px;border-bottom:1px solid var(--line)}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--soft)}
+tr.arch{opacity:.55}
+td.pj{max-width:300px}td.pj b{font-weight:500}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;border:1.5px solid currentColor}
+.s-over{color:var(--over)}.s-risk{color:var(--risk)}.s-ok{color:var(--ahead)}.s-none{color:var(--mute)}
+.neg{color:var(--over)}.ahd{color:var(--ahead);font-weight:600}
+.trk .ah{position:absolute;top:4px;bottom:4px;background:var(--ahead);opacity:.35;border-radius:1px}
+.stale{font-size:12px;color:var(--risk)}
+tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
+</style>
+<section>
+  <div class="tbar">
+    <h2>All projects</h2>
+    <input id="q" type="search" placeholder="Search project or client" aria-label="Search">
+    <select id="fs" aria-label="Status filter"><option value="all">All statuses</option><option value="over">Over budget</option><option value="risk">Nearing budget</option><option value="ok">On track</option><option value="none">No budget</option></select>
+    <label><input type="checkbox" id="arch"> Show archived</label>
+  </div>
+  <div class="scroll"><table id="tbl"><thead><tr id="thr"></tr></thead><tbody id="tb"></tbody><tfoot id="tf"></tfoot></table></div>
+  <p class="note" style="margin-top:12px">Balance = work done − invoiced for budgeted jobs (positive means work not yet billed); for unbudgeted jobs it is the uninvoiced amount, matching the Xero plugin report.</p>
+</section>
+
+<style>
+#imp{display:none;border:1.5px solid var(--ink);padding:18px;margin-top:28px}
+#imp.on{display:block}
+#imp textarea{width:100%;min-height:160px;border:1.5px solid var(--line);border-radius:6px;padding:10px;font-size:14px;background:var(--bg)}
+#imp .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center}
+.set{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:28px;font-size:14px;color:var(--mute)}
+.set input{width:80px;min-height:44px;border:1.5px solid var(--line);border-radius:6px;padding:0 10px;background:var(--bg);font-size:16px}
+</style>
+<section id="imp" aria-label="Import CSV">
+  <h2>Import CSV</h2>
+  <p class="note">Columns in order: Project, Client, Budget, Tasks, Invoiced, Uninvoiced, Contractors. A header row is skipped. Use this only if Xero sync is unavailable. Paste rows or choose a .csv file.</p>
+  <textarea id="csv" placeholder="Project,Client,Budget,Tasks,Invoiced,Uninvoiced,Contractors"></textarea>
+  <div class="row"><input type="file" id="file" accept=".csv,text/csv"><button class="btn pri" id="bDoImp">Import</button><button class="btn" id="bClose">Close</button></div>
+</section>
+<div class="set"><label for="risk">Flag “nearing budget” when work reaches</label><input id="risk" type="number" min="1" max="100" inputmode="numeric"><span>% of budget</span></div>
+</div>
+
+<style>
+#dr{position:fixed;inset:0 0 0 auto;width:min(460px,100%);background:var(--bg);border-left:2px solid var(--ink);box-shadow:-12px 0 40px rgb(0 0 0/.15);transform:translateX(105%);transition:transform .2s;overflow-y:auto;padding:24px;z-index:9}
+#dr.on{transform:none}
+#dr h3{font-size:24px;line-height:1.15;margin:0 0 4px}
+#dr .x{position:absolute;top:12px;right:12px;width:44px;height:44px;border:0;background:none;font-size:26px;cursor:pointer}
+.mets{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1.5px solid var(--ink);margin:16px 0}
+.mets div{padding:10px 12px;border-bottom:1px solid var(--line)}.mets div:nth-child(odd){border-right:1px solid var(--line)}
+.mets span{font-size:12px;color:var(--mute);display:block}.mets b{font-size:18px;font-variant-numeric:tabular-nums}
+#dr label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+#dr input[type=number],#dr select,#dr textarea{width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--bg);font-size:16px}
+#dr textarea{min-height:110px}
+#spark{width:100%;height:90px;display:block;border-bottom:1px solid var(--line)}
+</style>
+<aside id="dr" aria-label="Project detail" aria-hidden="true"><button class="x" id="dx" aria-label="Close">×</button><div id="drc"></div></aside>
+
+<div id="login" role="dialog" aria-modal="true" aria-labelledby="lt"><form id="lf"><h1 id="lt">Project budgets</h1><p class="sub">Minimal Design · team sign-in</p><label for="pw" class="sub" style="display:block;margin-top:14px">Password</label><input id="pw" type="password" autocomplete="current-password" required><button class="btn pri" type="submit">Sign in</button><p id="lerr" role="alert"></p></form></div>
+<script>
+{
+const STAGES=['','Concept','Feasibility','Developed design','Building consent','Construction observation','Additional services','On hold','Complete'];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('en-NZ');
+const pct=n=>n==null?'—':Math.round(n*100)+'%';
+const num=s=>{const v=parseFloat(String(s??'').replace(/\\/g,'').replace(/[$,\s]/g,'').replace(/[−–]/g,'-'));return isFinite(v)?v:0};
+let projects=[],edits={},hist={},settings={risk:80},xero={};
+const st={q:'',fs:'all',arch:false,sort:'name',dir:1,sel:null};
+const msg=(t,err)=>{const m=$('#msg');m.textContent=t;m.className=err?'err':''};
+
+async function api(path,opts={}){
+  const r=await fetch('/api'+path,{...opts,headers:{'content-type':'application/json',...(opts.headers||{})},credentials:'same-origin'});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&path!=='/login'){showLogin();throw new Error('Please sign in')}
+  if(!r.ok)throw new Error(j.error||('Request failed ('+r.status+')'));
+  return j;
+}
+function apply(d){if(d.projects)projects=d.projects;if(d.edits)edits=d.edits;if(d.history)hist=d.history;if(d.settings)settings={risk:80,...d.settings};if(d.xero)xero=d.xero;render()}
+
+function isExtra(n){return /\bextras?\b/i.test(String(n||''))}
+function calc(p){
+  const e=edits[p.id]||{};const b=e.budget!=null&&e.budget!==''?+e.budget:p.budget;
+  const ext=Math.max(0,p.extras||0),scope=p.tasks-ext;
+  const spent=b>0?scope/b:null,inv=b>0?p.invoiced/b:null;
+  const bal=b>0?p.tasks-p.invoiced:p.uninv;
+  const s=b>0?(spent>1?'over':spent*100>=settings.risk?'risk':'ok'):'none';
+  // Deposit still held: manual override, else Xero's deposit minus applied, else (no time marked invoiced yet) everything invoiced so far is deposit
+  const autoDep=p.depositHeld!=null?Math.max(0,p.depositHeld):(p.invoiced>0&&Math.abs(p.tasks-p.uninv)<1?p.invoiced:0);
+  const depOver=e.deposit!=null&&e.deposit!=='';
+  const dep=depOver?Math.max(0,+e.deposit):autoDep;
+  const ready=Math.max(0,p.uninv-dep);
+  const rate=p.hours>0?p.invoiced/p.hours:null;
+  return{...p,wo:woOf(p),b,ext,scope,spent,inv,bal,s,dep,autoDep,depOver,ready,rate,stage:e.stage||stageOf(p.name),autoStage:stageOf(p.name),notes:e.notes||'',archived:!!e.archived,over:e.budget!=null&&e.budget!==''};
+}
+const pnum=n=>{const m=String(n).match(/^P(\d+)/);return m?+m[1]:1e9};
+const stageOf=n=>{const parts=String(n||'').split('_');if(parts.length<3)return'';const t=parts[parts.length-1].trim();return t?t[0].toUpperCase()+t.slice(1):''};
+const baseName=n=>{const parts=String(n||'').split('_');return parts.length<3?String(n||''):parts.slice(0,-1).join('_')};
+const SL={over:'Over budget',risk:'Nearing budget',ok:'On track',none:'No budget'};
+const SC={over:'var(--over)',risk:'var(--risk)',ok:'var(--ok)',none:'var(--grey)'};
+const code=n=>{const m=n.match(/^(P\d+)_?(.*)$/);return m?[m[1],m[2].replace(/_/g,' · ')]:['',n]};
+const when=iso=>iso?new Date(iso).toLocaleString('en-NZ',{dateStyle:'medium',timeStyle:'short'}):'never';
+
+function renderXero(){
+  const x=$('#xbar');
+  const src=`Last updated <b>${esc(when(settings.lastSync))}</b> from ${esc(settings.source||'—')}.`;
+  let h;
+  if(!xero.configured)h=`<span><span class="dot" style="background:var(--risk)"></span>Xero app keys not set up yet.</span><span>${src}</span>`;
+  else if(!xero.connected)h=`<span><span class="dot" style="background:var(--over)"></span>Xero not connected.</span><a href="/api/xero/connect">Connect Xero</a><span>${src}</span>`;
+  else h=`<span><span class="dot" style="background:var(--ok)"></span>Connected to <b>${esc(xero.tenantName)}</b> · syncs every 4 hours.</span><span>${src}</span><button id="bDisc" type="button">Disconnect</button>`;
+  if(settings.lastError)h+=`<span style="color:var(--over)">Last sync failed: ${esc(settings.lastError)}</span>`;
+  x.innerHTML=h;
+  $('#bSync').disabled=!xero.connected;
+  $('#sync').textContent=xero.connected?'Live from Xero Projects':'Waiting for Xero connection';
+}
+
+function render(){
+  renderXero();
+  const all=projects.map(calc);
+  const live=all.filter(p=>!p.archived);
+  const sum=k=>live.reduce((a,p)=>a+(p[k]||0),0);
+  const nOver=live.filter(p=>p.s==='over').length,nRisk=live.filter(p=>p.s==='risk').length;
+  const K=[[money(sum('b')),'Total budget'],[money(sum('scope')),'Work in scope'],[money(sum('ext')),'Extras (out of scope)'],[money(sum('invoiced')),'Invoiced'],[money(sum('ready')),'Ready to invoice'],[nOver+' / '+nRisk,'Over budget / nearing',nOver>0]];
+  $('#kpis').innerHTML=K.map(k=>`<div class="kpi${k[2]?' warn':''}"><b>${esc(k[0])}</b><span>${esc(k[1])}</span></div>`).join('');
+  const rows=live.filter(p=>p.b||p.tasks||p.invoiced).sort((a,b)=>pnum(a.name)-pnum(b.name)||a.name.localeCompare(b.name));
+  const max=Math.max(1,...rows.map(p=>Math.max(p.b,p.tasks,p.invoiced)));
+  const w=v=>Math.min(100,v/max*100).toFixed(2)+'%';
+  $('#burn').innerHTML=rows.length?rows.map(p=>{const[c,n]=code(p.name);return`<button class="br" data-id="${esc(p.id)}" title="${esc(p.name)}"><span class="nm"><small>${esc(c)}</small>${esc(n)}</span><span class="trk"><span class="bud${p.b?'':' none'}" style="width:${p.b?w(p.b):'100%'}"></span><span class="wk" style="width:${w(Math.max(0,p.scope))};background:${SC[p.s]}"></span>${p.ext>0?`<span class="ex" style="left:${w(Math.max(0,p.scope))};width:${w(p.ext)}" title="Extras ${money(p.ext)}"></span>`:''}<span class="iv" style="left:${w(p.invoiced)}"></span></span><span class="pc num" style="color:${p.s==='ok'||p.s==='none'?'inherit':SC[p.s]}">${pct(p.spent)}</span></button>`}).join(''):'<p class="note">No projects yet.</p>';
+  const rd=live.filter(p=>p.ready>0).sort((a,b)=>b.ready-a.ready);
+  $('#ready').innerHTML=rd.length?rd.map(p=>`<li><div><span>${esc(p.name)}</span>${p.dep>0?`<small>${money(p.uninv)} work less ${money(p.dep)} deposit</small>`:''}</div><b class="num">${money(p.ready)}</b></li>`).join(''):'<li><span>Nothing ready to invoice</span></li>';
+  $('#readyTot').textContent=money(rd.reduce((a,p)=>a+p.ready,0));
+  const cov=live.filter(p=>p.uninv>0&&p.ready===0&&p.dep>0);
+  $('#depNote').textContent=cov.length?`Covered by deposits, nothing to invoice yet: ${cov.length} project${cov.length>1?'s':''} with ${money(cov.reduce((a,p)=>a+p.uninv,0))} of work against ${money(cov.reduce((a,p)=>a+p.dep,0))} held.`:'';
+  const cols=[['name','Project'],['client','Client'],['stage','Stage'],['b','Budget',1],['scope','Work',1],['ext','Extras',1],['invoiced','Invoiced',1],['wo','Write-offs',1],['ready','Ready to invoice',1],['contr','Contractors',1],['hours','Hours',1],['spent','Spent',1],['inv','Billed',1],['bal','Balance',1],['s','Status']];
+  $('#thr').innerHTML=cols.map(c=>`<th data-k="${c[0]}"${c[2]?' class="num"':''}${st.sort===c[0]?` aria-sort="${st.dir<0?'descending':'ascending'}"`:''}>${c[1]}</th>`).join('');
+  const q=st.q.toLowerCase();
+  let list=all.filter(p=>(st.arch||!p.archived)&&(st.fs==='all'||p.s===st.fs)&&(!q||(p.name+' '+p.client+' '+p.stage).toLowerCase().includes(q)));
+  const order={over:3,risk:2,ok:1,none:0};
+  list.sort((a,b)=>{let x=a[st.sort],y=b[st.sort];if(st.sort==='s'){x=order[x];y=order[y]}if(st.sort==='name'){x=pnum(a.name);y=pnum(b.name);if(x===y){x=a.name;y=b.name}}if(x==null)x=-1e12;if(y==null)y=-1e12;return(typeof x==='string'?x.localeCompare(y):x-y)*st.dir});
+  const latest=Object.keys(hist).sort().pop();
+  $('#tb').innerHTML=list.map(p=>`<tr data-id="${esc(p.id)}" class="${p.archived?'arch':''}"><td class="pj" title="${esc(p.name)}"><b>${esc(baseName(p.name))}</b>${latest&&p.seen&&p.seen<latest?'<br><span class="stale">Not in last sync — closed in Xero?</span>':''}</td><td>${esc(p.client)}</td><td>${esc(p.stage)}</td><td class="num">${money(p.b)}${p.over?'*':''}</td><td class="num">${money(p.scope)}</td><td class="num">${p.ext?money(p.ext):'—'}</td><td class="num">${money(p.invoiced)}</td><td class="num" style="color:var(--mute)">${p.wo>0?money(p.wo):p.woHours>0?esc(p.woHours)+' h':'—'}</td><td class="num"><b>${money(p.ready)}</b></td><td class="num">${money(p.contr)}</td><td class="num">${p.hours!=null?esc(p.hours):'—'}</td><td class="num" style="${p.s!=='none'?`color:${SC[p.s]};font-weight:600`:''}">${pct(p.spent)}</td><td class="num">${pct(p.inv)}</td><td class="num${p.invoiced>p.tasks?' ahd':p.bal<0?' neg':''}">${money(p.bal)}</td><td><span class="pill s-${p.s}">${SL[p.s]}</span></td></tr>`).join('')||'<tr><td colspan="15" class="note">No matching projects.</td></tr>';
+  const t=k=>list.reduce((a,p)=>a+(p[k]||0),0);
+  $('#tf').innerHTML=list.length?`<tr><td>${list.length} projects</td><td></td><td></td><td class="num">${money(t('b'))}</td><td class="num">${money(t('scope'))}</td><td class="num">${money(t('ext'))}</td><td class="num">${money(t('invoiced'))}</td><td class="num">${money(t('wo'))}</td><td class="num">${money(t('ready'))}</td><td class="num">${money(t('contr'))}</td><td class="num">${Math.round(t('hours'))||'—'}</td><td></td><td></td><td class="num">${money(t('bal'))}</td><td></td></tr>`:'';
+  if(document.activeElement!==$('#risk'))$('#risk').value=settings.risk;
+  if(st.sel)drawDetail();
+}
+
+function spark(id){
+  const pts=Object.keys(hist).sort().filter(d=>hist[d][id]).map(d=>({d,b:hist[d][id][0],t:hist[d][id][1],i:hist[d][id][2]}));
+  if(pts.length<2)return'<p class="note">History builds up with each daily sync. '+(pts.length?'1 snapshot so far ('+esc(pts[0].d)+').':'')+'</p>';
+  const W=400,H=90,mx=Math.max(1,...pts.flatMap(p=>[p.t,p.i,p.b]));
+  const x=i=>(i/(pts.length-1)*(W-8)+4).toFixed(1),y=v=>(H-6-v/mx*(H-14)).toFixed(1);
+  const line=(k,c,dash)=>`<polyline fill="none" stroke="${c}" stroke-width="2" ${dash?'stroke-dasharray="4 3"':''} vector-effect="non-scaling-stroke" points="${pts.map((p,i)=>x(i)+','+y(p[k])).join(' ')}"/>`;
+  return`<svg id="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Work and invoiced over time">${line('b','var(--grey)',1)}${line('t','var(--ok)')}${line('i','var(--ink)')}</svg><p class="note">${esc(pts[0].d)} → ${esc(pts[pts.length-1].d)} · <span style="color:var(--ok)">work</span>, invoiced (black), budget (dashed)</p>`;
+}
+// ---- Profitability (invoices matched to the project) ----
+const normRef=s=>String(s||'').toLowerCase().replace(/^p\d+[_\s-]*/,'').replace(/[^a-z0-9]/g,'');
+function projKey(name){const n=String(name).replace(/^P\d+_?/i,'');const parts=n.split('_');const stage=parts.length>=2?parts[parts.length-1]:'';const addr=parts.length>=2?parts.slice(0,-1).join('_'):n;return{addr:normRef(addr),stageT:stage.toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>1)}}
+function refMatches(ref,k){const t=normRef(ref);if(!k.addr||!t.includes(k.addr))return false;const raw=String(ref||'').toLowerCase();return k.stageT.every(tok=>raw.includes(tok))}
+const prof={};
+let woBusy=false;
+function woOf(p){return p.writeoff!=null?p.writeoff:null}
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+async function loadProf(p,force){
+  if(prof[p.id]&&!force&&prof[p.id].state!=='err')return;
+  prof[p.id]={state:'loading'};drawProf(p.id);
+  try{
+    const all=await fetchInvoices(p);
+    const k=projKey(p.name);
+    const inv=all.filter(i=>refMatches(i.ref,k)&&!['VOIDED','DELETED','DRAFT'].includes(i.status)).sort((a,b)=>a.date<b.date?-1:1);
+    prof[p.id]={state:'ok',inv};
+  }catch(e){prof[p.id]={state:'err',msg:profErr(e)}}
+  drawProf(p.id);
+}
+function drawProf(id){const el=document.getElementById('prof');if(el&&st.sel===id)el.innerHTML=profHTML(id)}
+function profHTML(id){
+  const r=prof[id];if(!r||r.state==='loading')return'<p class="note">Loading invoices from Xero…</p>';
+  if(r.state==='err')return`<p class="note" style="color:var(--over)">${esc(r.msg)}</p><button class="btn" data-act="profRetry" type="button">Try again</button>`;
+  const p=calc(projects.find(x=>x.id===id));const inv=r.inv,td=todayStr();
+  const net=inv.reduce((a,i)=>a+i.net,0);
+  const paidNet=inv.reduce((a,i)=>a+(i.total?i.net*i.paid/i.total:0),0);
+  const owing=inv.reduce((a,i)=>a+i.owing,0);
+  const overdue=inv.filter(i=>i.owing>0&&i.due&&i.due<td).reduce((a,i)=>a+i.owing,0);
+  const cost=p.cost!=null?p.cost:null;
+  const profit=cost!=null?net-cost:null,mPct=profit!=null&&net>0?profit/net:null;
+  const cash=cost!=null?paidNet-cost:null,cPct=cash!=null&&paidNet>0?cash/paidNet:null;
+  const costNote=cost==null?'<p class="note">Cost to you (staff time at the cost rates set in Xero Projects, plus expenses) comes through with the Xero Projects sync.</p>':'';
+  const gap=Math.abs(net-p.invoiced)>1?`<p class="note">Xero Projects shows ${money(p.invoiced)} invoiced; these invoices add up to ${money(net)}. An invoice whose reference doesn't name this project and stage won't be picked up.</p>`:'';
+  const row=i=>{const st2=i.owing<=0?'Paid':(i.due&&i.due<td?'Overdue':'Unpaid');const c=st2==='Paid'?'var(--ok)':st2==='Overdue'?'var(--over)':'var(--risk)';return`<tr><td>${esc(i.number)}<br><span style="color:var(--mute)">${esc(i.date)}</span></td><td>${esc(i.ref)}</td><td class="num">${money(i.net)}</td><td><span class="pill" style="color:${c}">${st2}</span>${i.owing>0&&i.paid>0?`<br><span style="color:var(--mute)">${money(i.owing)} owing</span>`:''}</td></tr>`};
+  const paid=inv.filter(i=>i.owing<=0),unpaid=inv.filter(i=>i.owing>0);
+  return`<div class="mets"><div><span>Invoiced (excl GST)</span><b>${money(net)}</b></div><div><span>Paid (excl GST)</span><b>${money(paidNet)}</b></div><div><span>Owing (incl GST)</span><b class="${owing>0?'':''}">${money(owing)}</b>${overdue>0?`<span style="color:var(--over)">${money(overdue)} overdue</span>`:''}</div><div><span>Cost to you</span><b>${cost!=null?money(cost):'—'}</b></div><div><span>Profit (on invoiced)</span><b class="${profit!=null&&profit<0?'neg':''}">${profit!=null?money(profit):'—'}</b>${mPct!=null?`<span>${Math.round(mPct*1000)/10}% margin</span>`:''}</div><div><span>Profit (on paid only)</span><b class="${cash!=null&&cash<0?'neg':''}">${cash!=null?money(cash):'—'}</b>${cPct!=null?`<span>${Math.round(cPct*1000)/10}% margin</span>`:cash!=null&&paidNet===0?'<span>nothing paid yet</span>':''}</div><div><span>Invoiced vs work done</span><b>${p.tasks?Math.round(net/p.tasks*100)+'%':'—'}</b></div></div>${costNote}${gap}
+  ${unpaid.length?`<h2 style="font-size:15px">Not paid</h2><table class="xt"><tbody>${unpaid.map(row).join('')}</tbody></table>`:''}
+  ${paid.length?`<h2 style="font-size:15px">Paid</h2><table class="xt"><tbody>${paid.map(row).join('')}</tbody></table>`:''}
+  ${inv.length?'':'<p class="note">No invoices found for this project.</p>'}
+  <p class="note">Invoices for ${esc(p.client)} whose reference names this project and stage. Profit (on invoiced) = invoiced excl GST − cost to you, as in Xero. Profit (on paid only) counts just the money received, so unpaid invoices don't count yet.</p>`;
+}
+function profErr(e){return e&&e.message==='Please sign in'?'Please sign in again.':'Could not load invoices: '+(e&&e.message||e)}
+const invByClient={};
+async function fetchInvoices(p){const k=p.client||p.id;if(!invByClient[k])invByClient[k]=api('/invoices/'+encodeURIComponent(p.id)).then(r=>r.invoices||[]).catch(e=>{delete invByClient[k];throw e});return invByClient[k]}
+
+function drawDetail(){
+  const p0=projects.find(p=>p.id===st.sel);if(!p0)return closeDr();
+  if($('#dr').contains(document.activeElement)&&document.activeElement.matches('input,textarea,select'))return;
+  const p=calc(p0),e=edits[p.id]||{};
+  $('#drc').innerHTML=`<span class="pill s-${p.s}">${SL[p.s]}</span><h3 style="margin-top:10px">${esc(p.name)}</h3><p class="note">${esc(p.client)}${p.deadline?' · deadline '+esc(p.deadline):''}</p>
+  <div class="mets"><div><span>Budget (quoted fee)</span><b>${money(p.b)}</b>${p.estimate&&Math.round(p.estimate)!==Math.round(p0.budget)?`<span>Xero estimate ${money(p.estimate)} incl. extras</span>`:''}</div><div><span>Work in scope</span><b>${money(p.scope)}</b></div><div><span>Extras (out of scope)</span><b>${p.ext?money(p.ext):'—'}</b></div><div><span>Invoiced</span><b>${money(p.invoiced)}</b>${p.invoiced>p.tasks?`<span style="color:var(--ahead)">${money(p.invoiced-p.tasks)} ahead of work</span>`:''}</div><div><span>Uninvoiced work</span><b>${money(p.uninv)}</b></div><div><span>Deposit still held</span><b>${p.dep?money(p.dep):'—'}</b></div><div><span>Ready to invoice</span><b>${money(p.ready)}</b></div><div><span>Written off</span><b>${p.woHours>0?(p.wo>0?money(p.wo):'')+' ':'—'}</b>${p.woHours>0?`<span>${esc(p.woHours)} h non-chargeable${p.woRate?' at '+money(p.woRate)+'/h':''}</span>`:''}</div><div><span>Budget spent (scope)</span><b>${pct(p.spent)}</b></div><div><span>Remaining budget</span><b class="${p.b-p.scope<0?'neg':''}">${p.b?money(p.b-p.scope):'—'}</b></div><div><span>${p.hours!=null?'Hours logged':'Contractors'}</span><b>${p.hours!=null?esc(p.hours):money(p.contr)}</b></div></div>
+  ${Array.isArray(p.taskList)&&p.taskList.length?`<h2 style="font-size:16px">Tasks</h2><table class="xt"><tbody>${p.taskList.map(t=>`<tr class="${isExtra(t.n)?'x':''}${t.w?' w':''}"><td>${esc(t.n)}</td><td class="num">${t.w?(t.h!=null?esc(t.h)+' h':'—'):money(t.a)}</td><td class="num" style="color:var(--mute)">${t.u?money(t.u)+' to bill':''}</td></tr>`).join('')}</tbody></table>`:''}
+  <h2 style="font-size:16px">Profitability</h2><div id="prof">${profHTML(p.id)}</div>
+  <h2 style="font-size:16px">History</h2>${spark(p.id)}
+  <label for="eb">Budget override (blank = quoted fee from Xero ${money(p0.budget)})</label><input id="eb" type="number" step="1" min="0" value="${e.budget??''}">
+  <label for="ed">Deposit still held (blank = automatic: ${money(p.autoDep)})</label><input id="ed" type="number" step="1" min="0" value="${e.deposit??''}">
+  <label for="es">Stage (blank = from project name${p.autoStage?': '+esc(p.autoStage):''})</label><input id="es" type="text" maxlength="60" list="stl" value="${esc(e.stage||'')}" placeholder="${esc(p.autoStage)}"><datalist id="stl">${[...new Set(STAGES.concat(projects.map(q=>stageOf(q.name))))].filter(Boolean).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+  <label for="en">Notes</label><textarea id="en" placeholder="Fee changes, variations, next invoice date…">${esc(e.notes||'')}</textarea>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="ea"${e.archived?' checked':''}> Archive (hide from totals)</label>
+  <div style="display:flex;gap:10px;margin-top:16px"><button class="btn pri" id="eSave">Save</button><button class="btn" id="eCancel">Close</button></div><p class="note" id="eMsg" style="margin-top:8px">${e.updatedAt?'Last edited '+esc(when(e.updatedAt)):''}</p>`;
+}
+function openDr(id){st.sel=id;drawDetail();const pp=projects.find(x=>x.id===id);if(pp)loadProf(pp);$('#dr').classList.add('on');$('#dr').setAttribute('aria-hidden','false');$('#dx').focus()}
+function closeDr(){st.sel=null;$('#dr').classList.remove('on');$('#dr').setAttribute('aria-hidden','true')}
+
+async function saveEdit(){
+  const id=st.sel,b=$('#eSave');b.disabled=true;
+  try{const r=await api('/edits/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({budget:$('#eb').value.trim(),deposit:$('#ed').value.trim(),stage:$('#es').value,notes:$('#en').value,archived:$('#ea').checked})});edits[id]=r.edit;document.activeElement.blur();render();$('#eMsg').textContent='Saved.'}
+  catch(err){$('#eMsg').textContent='Could not save: '+err.message}
+  b.disabled=false;
+}
+
+function parseCSV(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}else f+=c}if(f||row.length){row.push(f);out.push(row)}return out}
+const toRows=rows=>rows.filter(r=>{const n=(r[0]||'').trim();return n&&!/^client$/i.test((r[1]||'').trim())&&!n.startsWith('#')&&!/^(total|project)$/i.test(n)}).map(r=>({name:r[0].trim(),client:(r[1]||'').trim(),budget:num(r[2]),tasks:num(r[3]),invoiced:num(r[4]),uninv:num(r[5]),contr:num(r[6])}));
+
+function showLogin(){$('#login').classList.add('on');setTimeout(()=>$('#pw').focus(),50)}
+async function load(){try{apply(await api('/data'));$('#login').classList.remove('on')}catch(e){if(e.message!=='Please sign in')msg('Could not load data: '+e.message,true)}}
+
+$('#lf').onsubmit=async e=>{e.preventDefault();$('#lerr').textContent='';const b=e.submitter;if(b)b.disabled=true;
+  try{await api('/login',{method:'POST',body:JSON.stringify({password:$('#pw').value})});$('#pw').value='';await load()}catch(err){$('#lerr').textContent=err.message}if(b)b.disabled=false};
+$('#bOut').onclick=async()=>{await api('/logout',{method:'POST'}).catch(()=>{});projects=[];edits={};hist={};render();showLogin()};
+$('#bSync').onclick=async()=>{const b=$('#bSync');b.disabled=true;msg('Syncing with Xero…');try{const r=await api('/sync',{method:'POST'});apply(r);msg(`Updated ${r.count} projects from Xero.`)}catch(e){msg('Sync failed: '+e.message,true);load()}b.disabled=!xero.connected};
+$('#xbar').onclick=async e=>{if(e.target.id!=='bDisc')return;if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Click again to disconnect';return}
+  try{await api('/xero/disconnect',{method:'POST'});msg('Xero disconnected.');load()}catch(err){msg(err.message,true)}};
+$('#bImp').onclick=()=>{$('#imp').classList.add('on');$('#csv').focus()};
+$('#bClose').onclick=()=>$('#imp').classList.remove('on');
+$('#file').onchange=async e=>{const f=e.target.files[0];if(f)$('#csv').value=await f.text()};
+$('#bDoImp').onclick=async()=>{const b=$('#bDoImp');b.disabled=true;try{const r=await api('/import',{method:'POST',body:JSON.stringify({rows:toRows(parseCSV($('#csv').value))})});apply(r);msg(`Imported ${r.count} projects.`);$('#imp').classList.remove('on')}catch(e){msg('Import failed: '+e.message,true)}b.disabled=false};
+$('#bCsv').onclick=()=>{const q=v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;const L=[['Project','Client','Stage','Budget','Work','Invoiced','Uninvoiced','Contractors','Hours','Spent %','Billed %','Balance','Status','Notes']].concat(projects.map(calc).map(p=>[p.name,p.client,p.stage,p.b,p.tasks,p.invoiced,p.uninv,p.contr,p.hours??'',p.spent==null?'':Math.round(p.spent*100),p.inv==null?'':Math.round(p.inv*100),p.bal,SL[p.s],p.notes]));
+  const blob=new Blob([L.map(r=>r.map(c=>q(String(c??''))).join(',')).join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);const d=new Date();a.download=`Project budgets ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('#q').oninput=e=>{st.q=e.target.value;render()};
+$('#fs').onchange=e=>{st.fs=e.target.value;render()};
+$('#arch').onchange=e=>{st.arch=e.target.checked;render()};
+$('#thr').onclick=e=>{const k=e.target.closest('th')?.dataset.k;if(!k)return;if(st.sort===k)st.dir*=-1;else{st.sort=k;st.dir=['name','client','stage'].includes(k)?1:-1}render()};
+$('#tb').onclick=e=>{const id=e.target.closest('tr')?.dataset.id;if(id)openDr(id)};
+$('#burn').onclick=e=>{const id=e.target.closest('.br')?.dataset.id;if(id)openDr(id)};
+$('#dx').onclick=closeDr;
+$('#drc').onclick=e=>{if(e.target.dataset.act==='profRetry'){const pp=projects.find(x=>x.id===st.sel);if(pp)loadProf(pp,true)}if(e.target.id==='eSave')saveEdit();if(e.target.id==='eCancel')closeDr()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDr()});
+$('#risk').onchange=async e=>{try{const r=await api('/settings',{method:'PUT',body:JSON.stringify({risk:e.target.value})});settings=r.settings;render()}catch(err){msg(err.message,true)}};
+
+const xs=new URLSearchParams(location.search).get('xero');
+if(xs){msg({connected:'Xero connected — projects synced.',declined:'Xero connection was cancelled.',failed:'Xero connection failed. Check the app keys and try again.'}[xs]||'',xs!=='connected');window.history.replaceState(null,'','/')}
+render();load();
+}
+</script>
+</body>
+</html>
