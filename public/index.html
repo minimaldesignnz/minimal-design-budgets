@@ -187,19 +187,19 @@ tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
   @page{size:A4 landscape;margin:10mm}
   html,body{background:#fff!important;color:#111!important}
   body>.band,#login,#dr{display:none!important}
-  #pv{display:block;font:7.8pt/1.25 Archivo,system-ui,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #pv{display:block;font:7pt/1.25 Archivo,system-ui,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #pv .ph{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5pt solid #111;padding-bottom:4pt;margin-bottom:6pt}
   #pv h1{font-size:15pt;margin:0;font-weight:800}
   #pv .meta{font-size:8pt;color:#555;text-align:right}
   #pv .k{display:grid;grid-template-columns:repeat(6,1fr);border:1pt solid #111;margin-bottom:8pt}
   #pv .k div{padding:3pt 6pt;border-right:.5pt solid #bbb}#pv .k div:last-child{border:0}
   #pv .k b{display:block;font-size:11pt}#pv .k span{font-size:7pt;color:#555}
-  #pv table{width:100%;border-collapse:collapse;table-layout:fixed}
+  #pv table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7pt}
   #pv thead{display:table-header-group}#pv tr{break-inside:avoid}
-  #pv th{font-size:7.5pt;text-align:left;border-bottom:1pt solid #111;padding:3pt 4pt;font-weight:600;white-space:nowrap}
-  #pv td{padding:2.4pt 4pt;border-bottom:.4pt solid #ccc;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #pv th{font-size:6.8pt;text-align:left;border-bottom:1pt solid #111;padding:3pt 4pt;font-weight:600;white-space:nowrap}
+  #pv td{padding:7pt 4pt;border-bottom:.4pt solid #ccc;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #pv .n{text-align:right;font-variant-numeric:tabular-nums;overflow:visible!important;text-overflow:clip!important}
-  #pv td.pj{white-space:nowrap}#pv td.pj small{color:#666}
+  #pv td.pj{white-space:nowrap}#pv td.nt{white-space:normal;color:#444;font-size:6.5pt;border-left:.4pt solid #ccc;padding-left:6pt;vertical-align:top}#pv th.nt{border-left:.4pt solid #ccc;padding-left:6pt}#pv td.pj small{color:#666}
   #pv tr.tot td{font-weight:700;border-top:1pt solid #111;border-bottom:0}
   #pv .bar{position:relative;height:9pt}
   #pv .bar .bd{position:absolute;left:0;top:0;bottom:0;width:66.67%;border:.8pt solid #111}
@@ -289,12 +289,11 @@ function renderPrint(all,live){
   const bar=p=>{if(!(p.b>0))return'<span style="color:#888">no budget</span>';const sc=v=>Math.min(100,v/p.b/1.5*100).toFixed(1)+'%';
     return`<div class="bar"><span class="bd"></span>${xq(p)>0?`<span class="ex" style="width:${Math.min(33.3,xq(p)/p.b/1.5*100).toFixed(1)}%"></span>`:''}<span class="wk" style="width:${sc(Math.max(0,p.scope))};background:${p.s==='over'?'#d8362a':p.s==='risk'?'#d48a14':'#2456d6'}"></span><span class="iv" style="left:${sc(p.invoiced)}"></span></div>`};
   el.innerHTML=`<div class="ph"><div><h1>Project budgets</h1><div style="color:#555">Minimal Design Limited · ${list.length} active projects</div></div><div class="meta">Printed ${esc(d.toLocaleString('en-NZ',{dateStyle:'medium',timeStyle:'short'}))}<br>Xero data as of ${esc(when(settings.lastSync))}</div></div>
-  <div class="k"><div><b>${money(sum('b'))}</b><span>Total budget (quoted)</span></div><div><b>${money(sum('scope'))}</b><span>Work in scope</span></div><div><b>${money(list.reduce((a,p)=>a+xq(p),0))}</b><span>Extras (quoted)</span></div><div><b>${money(sum('invoiced'))}</b><span>Invoiced</span></div><div><b>${money(sum('ready'))}</b><span>Ready to invoice</span></div><div><b>${list.filter(p=>p.s==='over').length} / ${list.filter(p=>p.s==='risk').length}</b><span>Over budget / nearing</span></div></div>
-  <table><colgroup><col style="width:21%"><col style="width:12%"><col style="width:9%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:5.5%"><col style="width:7.5%"><col style="width:7%"><col style="width:5%"><col style="width:10.5%"><col style="width:7.5%"></colgroup>
-  <thead><tr><th>Project</th><th>Client</th><th>Stage</th><th class="n">Budget</th><th class="n">Work</th><th class="n">Extras</th><th class="n">Invoiced</th><th class="n">Ready to inv.</th><th class="n">Spent</th><th>Budget burn</th><th>Status</th></tr></thead>
-  <tbody>${list.map(p=>{const[c,n]=code(baseName(p.name));return`<tr><td class="pj"><small>${esc(c)}</small> ${esc(n)}</td><td>${esc(p.client)}</td><td>${esc(p.stage)}</td><td class="n">${money(p.b)}</td><td class="n">${money(p.scope)}</td><td class="n">${xq(p)?money(xq(p)):'—'}</td><td class="n">${money(p.invoiced)}</td><td class="n">${p.ready?money(p.ready):'—'}</td><td class="n" style="color:${p.s==='over'?'#d8362a':p.s==='risk'?'#d48a14':p.s==='ok'?'#2456d6':'#111'};font-weight:600">${pct(p.spent)}</td><td>${bar(p)}</td><td class="st" style="color:${p.s==='over'?'#d8362a':p.s==='risk'?'#b06f00':p.s==='ok'?'#2456d6':'#666'}">${SL[p.s]}</td></tr>`}).join('')}
-  <tr class="tot"><td>Total</td><td></td><td></td><td class="n">${money(sum('b'))}</td><td class="n">${money(sum('scope'))}</td><td class="n">${money(list.reduce((a,p)=>a+xq(p),0))}</td><td class="n">${money(sum('invoiced'))}</td><td class="n">${money(sum('ready'))}</td><td></td><td></td><td></td></tr></tbody></table>
-  <div class="lg"><span><i style="border:.8pt solid #111"></i>Budget (bar shows 0–150% of budget)</span><span><i style="background:#2456d6"></i>Work done (blue on track, amber nearing, red over)</span><span><i style="border:.8pt dashed #111"></i>Extras quoted</span><span><i style="background:#111;width:1.5pt"></i>Invoiced</span><span>Ready to invoice = uninvoiced work less any unused deposit.</span></div>`;
+  <table><colgroup><col style="width:19%"><col style="width:11%"><col style="width:8%"><col style="width:6.5%"><col style="width:6.5%"><col style="width:5%"><col style="width:6.5%"><col style="width:6.5%"><col style="width:4.5%"><col style="width:26%"></colgroup>
+  <thead><tr><th>Project</th><th>Client</th><th>Stage</th><th class="n">Budget</th><th class="n">Work</th><th class="n">Extras</th><th class="n">Invoiced</th><th class="n">Ready to inv.</th><th class="n">Spent</th><th class="nt">Notes</th></tr></thead>
+  <tbody>${list.map(p=>{const[c,n]=code(baseName(p.name));return`<tr><td class="pj"><small>${esc(c)}</small> ${esc(n)}</td><td>${esc(p.client)}</td><td>${esc(p.stage)}</td><td class="n">${money(p.b)}</td><td class="n">${money(p.scope)}</td><td class="n">${xq(p)?money(xq(p)):'—'}</td><td class="n">${money(p.invoiced)}</td><td class="n">${p.ready?money(p.ready):'—'}</td><td class="n" style="color:${p.s==='over'?'#d8362a':p.s==='risk'?'#d48a14':p.s==='ok'?'#2456d6':'#111'};font-weight:600">${pct(p.spent)}</td><td class="nt">${esc(p.notes)}</td></tr>`}).join('')}
+  <tr class="tot"><td>Total</td><td></td><td></td><td class="n">${money(sum('b'))}</td><td class="n">${money(sum('scope'))}</td><td class="n">${money(list.reduce((a,p)=>a+xq(p),0))}</td><td class="n">${money(sum('invoiced'))}</td><td class="n">${money(sum('ready'))}</td><td></td><td></td></tr></tbody></table>
+  <div class="lg">Budget = quoted fee. Spent = work in scope ÷ budget (blue on track, amber nearing, red over). Ready to invoice = uninvoiced work less any unused deposit.</div>`;
 }
 function render(){renderRates();
   renderXero();
